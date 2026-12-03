@@ -1,36 +1,33 @@
-import { AppWindowIcon, CodeIcon } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PlusCircle, ClipboardList } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHeader } from "@/components/shared/PageHeader";
 import Orders from "./orders";
 import OrdersManagement from "./management";
+
 export default function Page() {
   return (
-    <div className="w-full">
-      <Tabs defaultValue="account" className="w-full">
-        <TabsList className="w-full">
-          <TabsTrigger value="account" className="flex-1">
-            Tạo đơn bán hàng
+    <div className="px-4 lg:px-6 space-y-5 pb-10">
+      <PageHeader
+        title="Đơn Bán Hàng"
+        description="Lập đơn bán hàng mới, theo dõi trạng thái xử lý, giao hàng và in hóa đơn."
+      />
+
+      <Tabs defaultValue="create" className="w-full space-y-4">
+        <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsTrigger value="create" className="gap-1.5">
+            <PlusCircle className="size-4" />
+            <span>Tạo đơn bán hàng</span>
           </TabsTrigger>
-          <TabsTrigger value="password" className="flex-1">
-            Quản lý đơn bán hàng
+          <TabsTrigger value="manage" className="gap-1.5">
+            <ClipboardList className="size-4" />
+            <span>Quản lý đơn hàng</span>
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="account" className="w-full">
+        <TabsContent value="create" className="w-full mt-0">
           <Orders />
         </TabsContent>
-        <TabsContent value="password" className="w-full">
+        <TabsContent value="manage" className="w-full mt-0">
           <OrdersManagement />
         </TabsContent>
       </Tabs>

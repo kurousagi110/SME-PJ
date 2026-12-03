@@ -13,6 +13,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/shared/PageHeader";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -395,17 +396,22 @@ export function StaffTablePage() {
   );
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="px-4 lg:px-6 space-y-5 pb-10">
+      <PageHeader
+        title="Hồ Sơ Nhân Sự"
+        description="Quản lý danh sách nhân viên, phân bổ phòng ban, chức vụ và tài khoản truy cập hệ thống."
+      />
+
       {/* FILTER HEADER */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Input
-          placeholder="Tìm theo tên..."
-          className="w-1/3"
+          placeholder="Tìm theo tên nhân viên..."
+          className="w-full sm:max-w-xs"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Dropdown Departments */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

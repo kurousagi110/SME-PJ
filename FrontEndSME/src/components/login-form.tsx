@@ -5,7 +5,7 @@ import { useForm } from "@tanstack/react-form";
 import * as z from "zod";
 import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ShieldCheck, ArrowLeft } from "lucide-react";
+import { ShieldCheck, ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +44,7 @@ export function LoginForm({
   } | null>(null);
   const [otpCode, setOtpCode] = React.useState("");
   const [verifyingOtp, setVerifyingOtp] = React.useState(false);
+  const [showPassword, setShowPassword] = React.useState(false);
 
   const form = useForm({
     defaultValues: {
@@ -188,6 +189,8 @@ export function LoginForm({
                       <Input
                         id={field.name}
                         name={field.name}
+                        placeholder="Nhập tên tài khoản..."
+                        autoComplete="username"
                         value={field.state.value}
                         onBlur={field.handleBlur}
                         onChange={(e) => field.handleChange(e.target.value)}
@@ -212,15 +215,32 @@ export function LoginForm({
                     <Field data-invalid={invalid}>
                       <FieldLabel htmlFor={field.name}>Mật khẩu</FieldLabel>
 
-                      <Input
-                        id={field.name}
-                        type="password"
-                        name={field.name}
-                        value={field.state.value}
-                        onBlur={field.handleBlur}
-                        onChange={(e) => field.handleChange(e.target.value)}
-                        aria-invalid={invalid}
-                      />
+                      <div className="relative">
+                        <Input
+                          id={field.name}
+                          type={showPassword ? "text" : "password"}
+                          name={field.name}
+                          placeholder="••••••••"
+                          autoComplete="current-password"
+                          className="pr-9"
+                          value={field.state.value}
+                          onBlur={field.handleBlur}
+                          onChange={(e) => field.handleChange(e.target.value)}
+                          aria-invalid={invalid}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="size-4" />
+                          ) : (
+                            <Eye className="size-4" />
+                          )}
+                        </button>
+                      </div>
 
                       {invalid && (
                         <FieldError errors={field.state.meta.errors} />
@@ -234,8 +254,15 @@ export function LoginForm({
                 <form.Subscribe
                   selector={(state) => [state.canSubmit, state.isSubmitting]}
                   children={([canSubmit, isSubmitting]) => (
-                    <Button type="submit" disabled={!canSubmit || isSubmitting}>
-                      {isSubmitting ? "Đang đăng nhập..." : "Đăng nhập"}
+                    <Button type="submit" className="w-full" disabled={!canSubmit || isSubmitting}>
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 className="mr-2 size-4 animate-spin" />
+                          Đang đăng nhập...
+                        </>
+                      ) : (
+                        "Đăng nhập"
+                      )}
                     </Button>
                   )}
                 />

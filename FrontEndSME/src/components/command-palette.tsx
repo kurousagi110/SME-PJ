@@ -35,6 +35,7 @@ import {
   IconDiscount2,
   IconSettings,
   IconScale,
+  IconHistory,
 } from "@tabler/icons-react";
 import {
   CommandDialog,
@@ -44,13 +45,35 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
+  CommandShortcut,
 } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { omniSearchAction, type OmniSearchItem } from "@/app/actions/search";
+import { useMyProfile } from "@/hooks/use-account";
+import {
+  canAccessNavScope,
+  getRecentRoutes,
+  type NavAccessScope,
+  type RecentRouteEntry,
+} from "@/lib/navigation";
 
 interface CommandPaletteProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+}
+
+interface CommandEntry {
+  label: string;
+  url: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconClassName?: string;
+  accessScope: NavAccessScope;
+  shortcut?: string;
+}
+
+interface CommandSection {
+  heading: string;
+  items: CommandEntry[];
 }
 
 const CATEGORY_BADGE_STYLE: Record<OmniSearchItem["category"], string> = {
@@ -62,12 +85,376 @@ const CATEGORY_BADGE_STYLE: Record<OmniSearchItem["category"], string> = {
   batch: "bg-purple-500/10 text-purple-600 border-purple-500/20",
 };
 
-export function CommandPalette({ open: controlledOpen, onOpenChange: setControlledOpen }: CommandPaletteProps = {}) {
+const QUICK_ACTIONS: CommandEntry[] = [
+  {
+    label: "Mở quầy thu ngân POS bán hàng",
+    url: "/pos",
+    icon: IconShoppingCart,
+    iconClassName: "text-emerald-600",
+    accessScope: "sales",
+    shortcut: "G P",
+  },
+  {
+    label: "Trung tâm Trình ký & Phê duyệt (Approval Hub)",
+    url: "/approvals",
+    icon: IconFileCheck,
+    iconClassName: "text-indigo-600",
+    accessScope: "approvals",
+    shortcut: "G A",
+  },
+  {
+    label: "Tạo đơn bán hàng mới",
+    url: "/sales",
+    icon: IconPlus,
+    iconClassName: "text-emerald-600",
+    accessScope: "sales",
+    shortcut: "G S",
+  },
+  {
+    label: "Lập Báo giá B2B (Quote-to-Order)",
+    url: "/quotations",
+    icon: IconFileInvoice,
+    iconClassName: "text-blue-600",
+    accessScope: "sales",
+  },
+  {
+    label: "Định giá khấu hao sàn TMĐT (Shopee / TikTok Shop)",
+    url: "/planning?tab=ecommerce",
+    icon: IconBrandShopee,
+    iconClassName: "text-orange-600",
+    accessScope: "all",
+  },
+  {
+    label: "Lập Phiếu Thu / Phiếu Chi Sổ Quỹ",
+    url: "/cashbook",
+    icon: IconReceipt2,
+    iconClassName: "text-emerald-600",
+    accessScope: "all",
+  },
+  {
+    label: "In tem mã vạch sản phẩm (Barcode Code128)",
+    url: "/barcode",
+    icon: IconBarcode,
+    iconClassName: "text-sky-600",
+    accessScope: "all",
+  },
+  {
+    label: "Ghi nhận chấm công hôm nay",
+    url: "/check-in",
+    icon: IconCalendar,
+    iconClassName: "text-blue-600",
+    accessScope: "all",
+  },
+  {
+    label: "Tạo phiếu kiểm kê điều chỉnh kho",
+    url: "/stock-adjustments",
+    icon: IconAdjustments,
+    iconClassName: "text-amber-600",
+    accessScope: "all",
+  },
+];
+
+const MODULE_SECTIONS: CommandSection[] = [
+  {
+    heading: "Tổng quan & Kế hoạch",
+    items: [
+      {
+        label: "Bảng điều khiển Thống kê & So sánh YoY",
+        url: "/dashboard",
+        icon: IconDashboard,
+        iconClassName: "text-primary",
+        accessScope: "all",
+        shortcut: "G D",
+      },
+      {
+        label: "Hộp thư Trình ký & Duyệt việc",
+        url: "/approvals",
+        icon: IconFileCheck,
+        iconClassName: "text-indigo-600",
+        accessScope: "approvals",
+      },
+      {
+        label: "Demand Planning (Dự báo nhu cầu, MRP, ABC)",
+        url: "/planning?tab=forecast",
+        icon: IconTrendingUp,
+        iconClassName: "text-indigo-600",
+        accessScope: "all",
+      },
+    ],
+  },
+  {
+    heading: "Kinh doanh & Bán hàng",
+    items: [
+      {
+        label: "Quầy Bán Hàng Thu Ngân (POS & Ca Thu Ngân)",
+        url: "/pos",
+        icon: IconShoppingCart,
+        iconClassName: "text-emerald-600",
+        accessScope: "sales",
+      },
+      {
+        label: "Phễu Cơ Hội Bán Hàng (CRM Sales Pipeline)",
+        url: "/crm-pipeline",
+        icon: IconBriefcase,
+        iconClassName: "text-indigo-600",
+        accessScope: "sales",
+      },
+      {
+        label: "Khuyến Mãi Động & Tích Điểm Loyalty",
+        url: "/promotions",
+        icon: IconDiscount2,
+        iconClassName: "text-pink-600",
+        accessScope: "sales",
+      },
+      {
+        label: "Đồng Bộ Sàn TMĐT (Shopee / TikTok / Lazada)",
+        url: "/ecommerce-sync",
+        icon: IconBrandShopee,
+        iconClassName: "text-orange-600",
+        accessScope: "all",
+      },
+      {
+        label: "Báo Giá B2B",
+        url: "/quotations",
+        icon: IconFileInvoice,
+        iconClassName: "text-blue-600",
+        accessScope: "sales",
+      },
+      {
+        label: "Quản lý Đơn Bán Hàng & In Hóa Đơn",
+        url: "/sales",
+        icon: IconListDetails,
+        accessScope: "sales",
+      },
+      {
+        label: "Quản lý Hợp Đồng B2B & Bảo Hành Sản Phẩm",
+        url: "/contracts",
+        icon: IconFileText,
+        iconClassName: "text-teal-600",
+        accessScope: "sales",
+      },
+      {
+        label: "Đổi & Trả Hàng (RMA / QC)",
+        url: "/returns",
+        icon: IconArrowBackUp,
+        iconClassName: "text-rose-600",
+        accessScope: "sales",
+      },
+      {
+        label: "Vận Chuyển & Giao Hàng (In Tem Vận Đơn A6)",
+        url: "/shipping",
+        icon: IconTruck,
+        iconClassName: "text-orange-600",
+        accessScope: "all",
+      },
+      {
+        label: "Quản lý Khách Hàng & NCC (Mini CRM)",
+        url: "/partners",
+        icon: IconUsersGroup,
+        iconClassName: "text-blue-600",
+        accessScope: "all",
+      },
+      {
+        label: "In Tem Mã Vạch (Barcode Generator)",
+        url: "/barcode",
+        icon: IconBarcode,
+        iconClassName: "text-sky-600",
+        accessScope: "all",
+      },
+    ],
+  },
+  {
+    heading: "Kho hàng & Sản xuất",
+    items: [
+      {
+        label: "Kho Hàng Tổng Hợp & Cảnh Báo An Toàn",
+        url: "/warehouse",
+        icon: IconPackages,
+        iconClassName: "text-amber-600",
+        accessScope: "all",
+        shortcut: "G W",
+      },
+      {
+        label: "Đa Kho, Vị Trí Kệ (Bin) & Điều Chuyển Nội Bộ",
+        url: "/warehouses",
+        icon: IconTruck,
+        iconClassName: "text-blue-600",
+        accessScope: "all",
+      },
+      {
+        label: "Mua Hàng Nâng Cao (PR → RFQ → Vendor Scorecard)",
+        url: "/procurement",
+        icon: IconScale,
+        iconClassName: "text-teal-600",
+        accessScope: "all",
+      },
+      {
+        label: "Danh mục Sản phẩm & Định mức BOM",
+        url: "/product/catalog",
+        icon: IconPackage,
+        accessScope: "all",
+      },
+      {
+        label: "Lệnh sản xuất thành phẩm & Kanban Xưởng",
+        url: "/product/orders",
+        icon: IconPackage,
+        iconClassName: "text-purple-600",
+        accessScope: "all",
+      },
+      {
+        label: "Danh mục Nguyên vật liệu",
+        url: "/material/catalog",
+        icon: IconWood,
+        iconClassName: "text-amber-700",
+        accessScope: "all",
+      },
+      {
+        label: "Đơn nhập mua nguyên vật liệu",
+        url: "/material/orders",
+        icon: IconWood,
+        iconClassName: "text-amber-700",
+        accessScope: "all",
+      },
+      {
+        label: "Kiểm kê & Điều chỉnh kho",
+        url: "/stock-adjustments",
+        icon: IconAdjustments,
+        iconClassName: "text-amber-600",
+        accessScope: "all",
+      },
+      {
+        label: "Truy Xuất Lô Hàng (FEFO)",
+        url: "/traceability",
+        icon: IconScan,
+        iconClassName: "text-purple-600",
+        accessScope: "all",
+      },
+      {
+        label: "Thẻ Kho & Báo cáo Xuất - Nhập - Tồn",
+        url: "/stock-ledger",
+        icon: IconReportAnalytics,
+        iconClassName: "text-teal-600",
+        accessScope: "all",
+      },
+    ],
+  },
+  {
+    heading: "Tài chính & Nhân sự",
+    items: [
+      {
+        label: "Báo Cáo Tài Chính & Lãi - Lỗ (P&L, COGS, Tuổi Nợ)",
+        url: "/financial-reports",
+        icon: IconReportMoney,
+        iconClassName: "text-emerald-600",
+        accessScope: "finance",
+      },
+      {
+        label: "Thuế GTGT (VAT) · Tài Sản Cố Định · Ngân Sách",
+        url: "/fixed-assets",
+        icon: IconReportAnalytics,
+        iconClassName: "text-blue-600",
+        accessScope: "finance",
+      },
+      {
+        label: "Sổ Quỹ Dòng Tiền & Quản Lý Công Nợ",
+        url: "/cashbook",
+        icon: IconReceipt2,
+        iconClassName: "text-emerald-600",
+        accessScope: "all",
+      },
+      {
+        label: "Bảng Lương Nhân Viên (Payroll)",
+        url: "/payroll",
+        icon: IconReportMoney,
+        iconClassName: "text-purple-600",
+        accessScope: "all",
+      },
+      {
+        label: "Bảng Chấm Công Hàng Ngày",
+        url: "/check-in",
+        icon: IconCalendar,
+        iconClassName: "text-blue-600",
+        accessScope: "all",
+      },
+      {
+        label: "Cổng Nhân Sự ESS (Nghỉ phép / OT / QR-GPS)",
+        url: "/hr-requests",
+        icon: IconFileCheck,
+        iconClassName: "text-emerald-600",
+        accessScope: "all",
+      },
+      {
+        label: "Danh Sách Nhân Sự & Tài Khoản",
+        url: "/staff",
+        icon: IconUsers,
+        accessScope: "all",
+      },
+      {
+        label: "Cơ Cấu Phòng Ban & Chức Vụ",
+        url: "/department",
+        icon: IconBriefcase,
+        iconClassName: "text-zinc-600",
+        accessScope: "director",
+      },
+    ],
+  },
+  {
+    heading: "Hệ thống & Tiện ích",
+    items: [
+      {
+        label: "Nhập Dữ Liệu Excel Hàng Loạt (Bulk Import)",
+        url: "/import",
+        icon: IconFileSpreadsheet,
+        iconClassName: "text-emerald-600",
+        accessScope: "all",
+      },
+      {
+        label: "Nhật Ký Hệ Thống (Audit Log)",
+        url: "/audit-log",
+        icon: IconClipboardList,
+        iconClassName: "text-rose-600",
+        accessScope: "director",
+      },
+      {
+        label: "Tự Động Hóa Đa Kênh & Bot (Telegram / Zalo)",
+        url: "/automation",
+        icon: IconRobot,
+        iconClassName: "text-indigo-600",
+        accessScope: "director",
+      },
+      {
+        label: "Cấu Hình Doanh Nghiệp, VietQR & Cổng Tích Hợp",
+        url: "/settings",
+        icon: IconSettings,
+        iconClassName: "text-slate-600",
+        accessScope: "director",
+      },
+    ],
+  },
+];
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  return (
+    (target instanceof HTMLElement && target.isContentEditable) ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  );
+}
+
+export function CommandPalette({
+  open: controlledOpen,
+  onOpenChange: setControlledOpen,
+}: CommandPaletteProps = {}) {
   const [internalOpen, setInternalOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [liveResults, setLiveResults] = React.useState<OmniSearchItem[]>([]);
+  const [recentRoutes, setRecentRoutes] = React.useState<RecentRouteEntry[]>([]);
   const [searching, setSearching] = React.useState(false);
   const router = useRouter();
+  const { data: profile } = useMyProfile();
+
+  const profileRecord = profile as Record<string, unknown> | undefined;
 
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : internalOpen;
@@ -87,26 +474,62 @@ export function CommandPalette({ open: controlledOpen, onOpenChange: setControll
     [open, setControlledOpen]
   );
 
+  // Tải lịch sử truy cập gần đây mỗi khi mở Command Palette
   React.useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || e.key === "/") {
-        if (
-          (e.target instanceof HTMLElement && e.target.isContentEditable) ||
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLTextAreaElement ||
-          e.target instanceof HTMLSelectElement
-        ) {
-          return;
-        }
+    if (open) {
+      setRecentRoutes(getRecentRoutes());
+    }
+  }, [open]);
 
+  // Phím tắt toàn cục: Ctrl/Cmd + K, "/", và tổ hợp điều hướng nhanh G + [D/P/S/W/A]
+  React.useEffect(() => {
+    let awaitingGoKey = false;
+    let goTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    const resetGoSequence = () => {
+      awaitingGoKey = false;
+      if (goTimeout) {
+        clearTimeout(goTimeout);
+        goTimeout = null;
+      }
+    };
+
+    const down = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return;
+
+      if ((e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) || e.key === "/") {
         e.preventDefault();
+        resetGoSequence();
         setOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey || open) return;
+
+      const key = e.key.toLowerCase();
+      if (awaitingGoKey) {
+        resetGoSequence();
+        if (key === "d") router.push("/dashboard");
+        else if (key === "p" && canAccessNavScope(profileRecord, "sales")) router.push("/pos");
+        else if (key === "s" && canAccessNavScope(profileRecord, "sales")) router.push("/sales");
+        else if (key === "w") router.push("/warehouse");
+        else if (key === "a" && canAccessNavScope(profileRecord, "approvals"))
+          router.push("/approvals");
+        return;
+      }
+
+      if (key === "g") {
+        awaitingGoKey = true;
+        goTimeout = setTimeout(resetGoSequence, 1000);
       }
     };
 
     document.addEventListener("keydown", down);
-    return () => document.removeEventListener("keydown", down);
-  }, [setOpen]);
+    return () => {
+      resetGoSequence();
+      document.removeEventListener("keydown", down);
+    };
+  }, [open, profileRecord, router, setOpen]);
 
   // Debounced Omni-Search across DB entities
   React.useEffect(() => {
@@ -120,10 +543,19 @@ export function CommandPalette({ open: controlledOpen, onOpenChange: setControll
     let cancelled = false;
     setSearching(true);
     const timer = setTimeout(async () => {
-      const res = await omniSearchAction(q);
-      if (!cancelled) {
-        setLiveResults(res.data);
-        setSearching(false);
+      try {
+        const res = await omniSearchAction(q);
+        if (!cancelled) {
+          setLiveResults(res.data || []);
+        }
+      } catch {
+        if (!cancelled) {
+          setLiveResults([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setSearching(false);
+        }
       }
     }, 250);
 
@@ -133,17 +565,36 @@ export function CommandPalette({ open: controlledOpen, onOpenChange: setControll
     };
   }, [searchQuery, open]);
 
-  const runCommand = React.useCallback((command: () => unknown) => {
-    setOpen(false);
-    command();
-  }, [setOpen]);
+  const runCommand = React.useCallback(
+    (command: () => unknown) => {
+      setOpen(false);
+      command();
+    },
+    [setOpen]
+  );
+
+  const visibleQuickActions = React.useMemo(
+    () => QUICK_ACTIONS.filter((item) => canAccessNavScope(profileRecord, item.accessScope)),
+    [profileRecord]
+  );
+
+  const visibleSections = React.useMemo(
+    () =>
+      MODULE_SECTIONS.map((section) => ({
+        ...section,
+        items: section.items.filter((item) =>
+          canAccessNavScope(profileRecord, item.accessScope)
+        ),
+      })).filter((section) => section.items.length > 0),
+    [profileRecord]
+  );
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
       <CommandInput
         value={searchQuery}
         onValueChange={setSearchQuery}
-        placeholder="Tìm nhanh tính năng, mã đơn DH-, sản phẩm, khách hàng, SĐT... (Ctrl + K)"
+        placeholder="Tìm nhanh tính năng, mã đơn DH-, sản phẩm, khách hàng, SĐT... (⌘K)"
       />
       <CommandList>
         <CommandEmpty>
@@ -162,8 +613,8 @@ export function CommandPalette({ open: controlledOpen, onOpenChange: setControll
             <CommandGroup
               heading={
                 searching
-                  ? "🔍 Đang tìm kiếm trong cơ sở dữ liệu..."
-                  : `🔍 Kết quả dữ liệu (${liveResults.length})`
+                  ? "Đang tìm kiếm trong cơ sở dữ liệu..."
+                  : `Kết quả dữ liệu (${liveResults.length})`
               }
             >
               {liveResults.map((item) => (
@@ -195,354 +646,76 @@ export function CommandPalette({ open: controlledOpen, onOpenChange: setControll
           </>
         )}
 
-        {/* 1. THAO TÁC NHANH */}
-        <CommandGroup heading="⚡ Thao tác nhanh">
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/pos"))}
-            className="cursor-pointer"
-          >
-            <IconShoppingCart className="mr-2 h-4 w-4 text-emerald-600" />
-            <span>Mở quầy thu ngân POS bán hàng</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/approvals"))}
-            className="cursor-pointer"
-          >
-            <IconFileCheck className="mr-2 h-4 w-4 text-indigo-600" />
-            <span>Trung tâm Trình ký & Phê duyệt (Approval Hub)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/sales"))}
-            className="cursor-pointer"
-          >
-            <IconPlus className="mr-2 h-4 w-4 text-emerald-600" />
-            <span>Tạo đơn bán hàng mới</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/quotations"))}
-            className="cursor-pointer"
-          >
-            <IconFileInvoice className="mr-2 h-4 w-4 text-blue-600" />
-            <span>Lập Báo giá B2B (Quote-to-Order)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/planning?tab=ecommerce"))}
-            className="cursor-pointer"
-          >
-            <IconBrandShopee className="mr-2 h-4 w-4 text-orange-600" />
-            <span>Định giá khấu hao sàn TMĐT (Shopee / TikTok Shop)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/cashbook"))}
-            className="cursor-pointer"
-          >
-            <IconReceipt2 className="mr-2 h-4 w-4 text-emerald-600" />
-            <span>Lập Phiếu Thu / Phiếu Chi Sổ Quỹ</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/barcode"))}
-            className="cursor-pointer"
-          >
-            <IconBarcode className="mr-2 h-4 w-4 text-sky-600" />
-            <span>In tem mã vạch sản phẩm (Barcode Code128)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/check-in"))}
-            className="cursor-pointer"
-          >
-            <IconCalendar className="mr-2 h-4 w-4 text-blue-600" />
-            <span>Ghi nhận chấm công hôm nay</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/stock-adjustments"))}
-            className="cursor-pointer"
-          >
-            <IconAdjustments className="mr-2 h-4 w-4 text-amber-600" />
-            <span>Tạo phiếu kiểm kê điều chỉnh kho</span>
-          </CommandItem>
-        </CommandGroup>
+        {/* 1. TRUY CẬP GẦN ĐÂY */}
+        {!searchQuery.trim() && recentRoutes.length > 0 && (
+          <>
+            <CommandGroup heading="Truy cập gần đây">
+              {recentRoutes.map((entry) => (
+                <CommandItem
+                  key={`recent-${entry.url}`}
+                  value={`gan day ${entry.title} ${entry.groupLabel}`}
+                  onSelect={() => runCommand(() => router.push(entry.url))}
+                  className="cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <IconHistory className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="truncate">{entry.title}</span>
+                  </div>
+                  <span className="text-[11px] text-muted-foreground shrink-0">
+                    {entry.groupLabel}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandSeparator />
+          </>
+        )}
 
-        <CommandSeparator />
+        {/* 2. THAO TÁC NHANH */}
+        {visibleQuickActions.length > 0 && (
+          <>
+            <CommandGroup heading="Thao tác nhanh">
+              {visibleQuickActions.map((item) => {
+                const ItemIcon = item.icon;
+                return (
+                  <CommandItem
+                    key={`quick-${item.url}-${item.label}`}
+                    onSelect={() => runCommand(() => router.push(item.url))}
+                    className="cursor-pointer"
+                  >
+                    <ItemIcon className={`mr-2 h-4 w-4 ${item.iconClassName || ""}`} />
+                    <span>{item.label}</span>
+                    {item.shortcut && <CommandShortcut>{item.shortcut}</CommandShortcut>}
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+            <CommandSeparator />
+          </>
+        )}
 
-        {/* 2. TỔNG QUAN & KẾ HOẠCH */}
-        <CommandGroup heading="📊 Tổng quan & Kế hoạch">
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/dashboard"))}
-            className="cursor-pointer"
-          >
-            <IconDashboard className="mr-2 h-4 w-4 text-primary" />
-            <span>Bảng điều khiển Thống kê & So sánh YoY</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/approvals"))}
-            className="cursor-pointer"
-          >
-            <IconFileCheck className="mr-2 h-4 w-4 text-indigo-600" />
-            <span>Hộp thư Trình ký & Duyệt việc</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/planning?tab=forecast"))}
-            className="cursor-pointer"
-          >
-            <IconTrendingUp className="mr-2 h-4 w-4 text-indigo-600" />
-            <span>Demand Planning (Dự báo nhu cầu, MRP, ABC)</span>
-          </CommandItem>
-        </CommandGroup>
-
-        <CommandSeparator />
-
-        {/* 3. KINH DOANH & BÁN HÀNG */}
-        <CommandGroup heading="🛒 Kinh doanh & Bán hàng">
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/pos"))}
-            className="cursor-pointer"
-          >
-            <IconShoppingCart className="mr-2 h-4 w-4 text-emerald-600" />
-            <span>Quầy Bán Hàng Thu Ngân (POS & Ca Thu Ngân)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/crm-pipeline"))}
-            className="cursor-pointer"
-          >
-            <IconBriefcase className="mr-2 h-4 w-4 text-indigo-600" />
-            <span>Phễu Cơ Hội Bán Hàng (CRM Sales Pipeline)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/promotions"))}
-            className="cursor-pointer"
-          >
-            <IconDiscount2 className="mr-2 h-4 w-4 text-pink-600" />
-            <span>Khuyến Mãi Động & Tích Điểm Loyalty</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/ecommerce-sync"))}
-            className="cursor-pointer"
-          >
-            <IconBrandShopee className="mr-2 h-4 w-4 text-orange-600" />
-            <span>Đồng Bộ Sàn TMĐT (Shopee / TikTok / Lazada)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/quotations"))}
-            className="cursor-pointer"
-          >
-            <IconFileInvoice className="mr-2 h-4 w-4 text-blue-600" />
-            <span>Báo Giá B2B</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/sales"))}
-            className="cursor-pointer"
-          >
-            <IconListDetails className="mr-2 h-4 w-4" />
-            <span>Quản lý Đơn Bán Hàng & In Hóa Đơn</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/contracts"))}
-            className="cursor-pointer"
-          >
-            <IconFileText className="mr-2 h-4 w-4 text-teal-600" />
-            <span>Quản lý Hợp Đồng B2B & Bảo Hành Sản Phẩm</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/returns"))}
-            className="cursor-pointer"
-          >
-            <IconArrowBackUp className="mr-2 h-4 w-4 text-rose-600" />
-            <span>Đổi & Trả Hàng (RMA / QC)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/shipping"))}
-            className="cursor-pointer"
-          >
-            <IconTruck className="mr-2 h-4 w-4 text-orange-600" />
-            <span>Vận Chuyển & Giao Hàng (In Tem Vận Đơn A6)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/partners"))}
-            className="cursor-pointer"
-          >
-            <IconUsersGroup className="mr-2 h-4 w-4 text-blue-600" />
-            <span>Quản lý Khách Hàng & NCC (Mini CRM)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/barcode"))}
-            className="cursor-pointer"
-          >
-            <IconBarcode className="mr-2 h-4 w-4 text-sky-600" />
-            <span>In Tem Mã Vạch (Barcode Generator)</span>
-          </CommandItem>
-        </CommandGroup>
-
-        <CommandSeparator />
-
-        {/* 4. KHO HÀNG & SẢN XUẤT */}
-        <CommandGroup heading="📦 Kho hàng & Sản xuất">
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/warehouse"))}
-            className="cursor-pointer"
-          >
-            <IconPackages className="mr-2 h-4 w-4 text-amber-600" />
-            <span>Kho Hàng Tổng Hợp & Cảnh Báo An Toàn</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/warehouses"))}
-            className="cursor-pointer"
-          >
-            <IconTruck className="mr-2 h-4 w-4 text-blue-600" />
-            <span>Đa Kho, Vị Trí Kệ (Bin) & Điều Chuyển Nội Bộ</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/procurement"))}
-            className="cursor-pointer"
-          >
-            <IconScale className="mr-2 h-4 w-4 text-teal-600" />
-            <span>Mua Hàng Nâng Cao (PR → RFQ → Vendor Scorecard)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/product/catalog"))}
-            className="cursor-pointer"
-          >
-            <IconPackage className="mr-2 h-4 w-4" />
-            <span>Danh mục Sản phẩm & Định mức BOM</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/product/orders"))}
-            className="cursor-pointer"
-          >
-            <IconPackage className="mr-2 h-4 w-4 text-purple-600" />
-            <span>Lệnh sản xuất thành phẩm & Kanban Xưởng</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/material/catalog"))}
-            className="cursor-pointer"
-          >
-            <IconWood className="mr-2 h-4 w-4 text-amber-700" />
-            <span>Danh mục Nguyên vật liệu</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/material/orders"))}
-            className="cursor-pointer"
-          >
-            <IconWood className="mr-2 h-4 w-4 text-amber-700" />
-            <span>Đơn nhập mua nguyên vật liệu</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/stock-adjustments"))}
-            className="cursor-pointer"
-          >
-            <IconAdjustments className="mr-2 h-4 w-4 text-amber-600" />
-            <span>Kiểm kê & Điều chỉnh kho</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/traceability"))}
-            className="cursor-pointer"
-          >
-            <IconScan className="mr-2 h-4 w-4 text-purple-600" />
-            <span>Truy Xuất Lô Hàng (FEFO)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/stock-ledger"))}
-            className="cursor-pointer"
-          >
-            <IconReportAnalytics className="mr-2 h-4 w-4 text-teal-600" />
-            <span>Thẻ Kho & Báo cáo Xuất - Nhập - Tồn</span>
-          </CommandItem>
-        </CommandGroup>
-
-        <CommandSeparator />
-
-        {/* 5. TÀI CHÍNH & NHÂN SỰ */}
-        <CommandGroup heading="💰 Tài chính & Nhân sự">
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/financial-reports"))}
-            className="cursor-pointer"
-          >
-            <IconReportMoney className="mr-2 h-4 w-4 text-emerald-600" />
-            <span>Báo Cáo Tài Chính & Lãi - Lỗ (P&L, COGS, Tuổi Nợ)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/fixed-assets"))}
-            className="cursor-pointer"
-          >
-            <IconReportAnalytics className="mr-2 h-4 w-4 text-blue-600" />
-            <span>Thuế GTGT (VAT) · Tài Sản Cố Định · Ngân Sách</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/cashbook"))}
-            className="cursor-pointer"
-          >
-            <IconReceipt2 className="mr-2 h-4 w-4 text-emerald-600" />
-            <span>Sổ Quỹ Dòng Tiền & Quản Lý Công Nợ</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/payroll"))}
-            className="cursor-pointer"
-          >
-            <IconReportMoney className="mr-2 h-4 w-4 text-purple-600" />
-            <span>Bảng Lương Nhân Viên (Payroll)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/check-in"))}
-            className="cursor-pointer"
-          >
-            <IconCalendar className="mr-2 h-4 w-4 text-blue-600" />
-            <span>Bảng Chấm Công Hàng Ngày</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/hr-requests"))}
-            className="cursor-pointer"
-          >
-            <IconFileCheck className="mr-2 h-4 w-4 text-emerald-600" />
-            <span>Cổng Nhân Sự ESS (Nghỉ phép / OT / QR-GPS)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/staff"))}
-            className="cursor-pointer"
-          >
-            <IconUsers className="mr-2 h-4 w-4" />
-            <span>Danh Sách Nhân Sự & Tài Khoản</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/department"))}
-            className="cursor-pointer"
-          >
-            <IconBriefcase className="mr-2 h-4 w-4 text-zinc-600" />
-            <span>Cơ Cấu Phòng Ban & Chức Vụ</span>
-          </CommandItem>
-        </CommandGroup>
-
-        <CommandSeparator />
-
-        {/* 6. HỆ THỐNG & TIỆN ÍCH */}
-        <CommandGroup heading="⚙️ Hệ thống & Tiện ích">
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/import"))}
-            className="cursor-pointer"
-          >
-            <IconFileSpreadsheet className="mr-2 h-4 w-4 text-emerald-600" />
-            <span>Nhập Dữ Liệu Excel Hàng Loạt (Bulk Import)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/audit-log"))}
-            className="cursor-pointer"
-          >
-            <IconClipboardList className="mr-2 h-4 w-4 text-rose-600" />
-            <span>Nhật Ký Hệ Thống (Audit Log)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/automation"))}
-            className="cursor-pointer"
-          >
-            <IconRobot className="mr-2 h-4 w-4 text-indigo-600" />
-            <span>Tự Động Hóa Đa Kênh & Bot (Telegram / Zalo)</span>
-          </CommandItem>
-          <CommandItem
-            onSelect={() => runCommand(() => router.push("/settings"))}
-            className="cursor-pointer"
-          >
-            <IconSettings className="mr-2 h-4 w-4 text-slate-600" />
-            <span>Cấu Hình Doanh Nghiệp, VietQR & Cổng Tích Hợp</span>
-          </CommandItem>
-        </CommandGroup>
+        {/* 3. CÁC PHÂN HỆ ĐÃ PHÂN QUYỀN */}
+        {visibleSections.map((section, idx) => (
+          <React.Fragment key={section.heading}>
+            <CommandGroup heading={section.heading}>
+              {section.items.map((item) => {
+                const ItemIcon = item.icon;
+                return (
+                  <CommandItem
+                    key={`${section.heading}-${item.url}`}
+                    onSelect={() => runCommand(() => router.push(item.url))}
+                    className="cursor-pointer"
+                  >
+                    <ItemIcon className={`mr-2 h-4 w-4 ${item.iconClassName || ""}`} />
+                    <span>{item.label}</span>
+                    {item.shortcut && <CommandShortcut>{item.shortcut}</CommandShortcut>}
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+            {idx < visibleSections.length - 1 && <CommandSeparator />}
+          </React.Fragment>
+        ))}
       </CommandList>
     </CommandDialog>
   );

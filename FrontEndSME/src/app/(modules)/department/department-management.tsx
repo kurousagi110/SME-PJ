@@ -18,6 +18,7 @@ import {
 
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -406,19 +407,11 @@ export function DepartmentManagement() {
   const canCreateDepartment = isAdminOrDirector(profile);
 
   return (
-    <div className="p-6 space-y-5">
-      {/* ======================= */}
-      {/* FILTER + BUTTON CREATE */}
-      {/* ======================= */}
-      <div className="flex justify-between items-center">
-        <Input
-          placeholder="Tìm theo tên..."
-          className="w-1/3"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-
-        <div className="flex items-center gap-3">
+    <div className="px-4 lg:px-6 space-y-5 pb-10">
+      <PageHeader
+        title="Phòng Ban & Chức Vụ"
+        description="Thiết lập cơ cấu tổ chức, định nghĩa chức vụ, hệ số lương và ma trận phân quyền RBAC."
+        actions={
           <Button
             disabled={!canCreateDepartment}
             onClick={() => {
@@ -429,7 +422,19 @@ export function DepartmentManagement() {
           >
             + Thêm Phòng ban
           </Button>
-        </div>
+        }
+      />
+
+      {/* ======================= */}
+      {/* FILTER                  */}
+      {/* ======================= */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Input
+          placeholder="Tìm theo tên phòng ban hoặc chức vụ..."
+          className="w-full sm:max-w-xs"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
       </div>
 
       {/* ======================= */}

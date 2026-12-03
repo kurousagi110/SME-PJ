@@ -3,6 +3,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { SocketProvider } from "@/hooks/useSocket";
 import { AiCopilotLauncher } from "@/components/ai-copilot-launcher";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 
 export default function ModuleLayout({
   children,
@@ -22,7 +23,7 @@ export default function ModuleLayout({
         <AppSidebar variant="inset" />
         <SidebarInset>
           <SiteHeader />
-          <div className="flex flex-1 flex-col">
+          <div className="flex flex-1 flex-col pb-16 md:pb-0">
             <div className="@container/main flex flex-1 flex-col gap-2">
               <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
                 {children}
@@ -30,6 +31,7 @@ export default function ModuleLayout({
             </div>
           </div>
           <AiCopilotLauncher />
+          <MobileBottomNav />
         </SidebarInset>
       </SidebarProvider>
     </SocketProvider>
