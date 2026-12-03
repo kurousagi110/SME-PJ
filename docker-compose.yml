@@ -54,8 +54,8 @@ services:
       HOST_NAME: http://localhost
 
       # Database — uses MongoDB credentials from host env (see MONGO_ROOT_* below).
-      # `authSource=admin` is required for the root credentials.
-      MONGO_URI: mongodb://${MONGO_ROOT_USERNAME:?must be set}:${MONGO_ROOT_PASSWORD:?must be set}@db:27017/?authSource=admin
+      # `replicaSet=rs0&authSource=admin` enables ACID multi-document transactions.
+      MONGO_URI: mongodb://${MONGO_ROOT_USERNAME:?must be set}:${MONGO_ROOT_PASSWORD:?must be set}@db:27017/?replicaSet=rs0&authSource=admin
       SME_DB_NAME: SME_db_mongo
 
       # JWT — replace with strong random secrets before deploying.
@@ -65,8 +65,8 @@ services:
       ACCESS_EXPIRES: 15m
       REFRESH_EXPIRES: 7d
 
-      # CORS — allow the frontend origin
-      ALLOWED_ORIGINS: http://localhost,http://localhost:3000
+      # CORS — allow the frontend origin (configurable via host .env for production domains)
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost,http://localhost:3000}
 
       # Rate limiting & pool (optional — defaults are safe)
       # RATE_LIMIT_MAX: 300
@@ -106,6 +106,8 @@ services:
       # NEXT_PUBLIC_API_URL is a relative path baked into the bundle for browser use (/api/v1).
       # API_INTERNAL_URL is a runtime-only var read by http.ts on the server side.
       API_INTERNAL_URL: http://api:5000/api/v1
+      # Cookie Secure flag: default true for HTTPS production; set false only for plain-HTTP LAN testing
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
     healthcheck:
       # Next.js default port returns 200 on /. Use --spider to not write body.
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/ || exit 1"]
@@ -129,6 +131,8 @@ services:
     #   docker exec -it sme_db mongosh
     volumes:
       - mongodb_data:/data/db
+      - ./scripts/mongo-rs-entrypoint.sh:/usr/local/bin/mongo-rs-entrypoint.sh:ro
+    entrypoint: ["/bin/bash", "/usr/local/bin/mongo-rs-entrypoint.sh"]
     environment:
       # MongoDB auth — required so the DB rejects anonymous connections.
       # MONGO_INITDB_ROOT_USERNAME/PASSWORD are only honored on FIRST START
@@ -137,11 +141,15 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME must be set}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD must be set}
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh --quiet -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'try { rs.status().ok } catch (e) { rs.initiate({ _id: \"rs0\", members: [{ _id: 0, host: \"db:27017\" }] }).ok }'",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 25s
     networks:
       - sme_network
 
@@ -152,7 +160,7 @@ services:
     restart: unless-stopped
     entrypoint: ["/bin/bash", "/usr/local/bin/mongo-backup.sh"]
     environment:
-      MONGO_URI: mongodb://${MONGO_ROOT_USERNAME:?must be set}:${MONGO_ROOT_PASSWORD:?must be set}@db:27017/?authSource=admin
+      MONGO_URI: mongodb://${MONGO_ROOT_USERNAME:?must be set}:${MONGO_ROOT_PASSWORD:?must be set}@db:27017/?replicaSet=rs0&authSource=admin
       BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
     volumes:

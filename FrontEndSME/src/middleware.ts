@@ -25,9 +25,18 @@ export function middleware(req: NextRequest) {
     );
   }
 
-  // Public paths (e.g. /login) — bounce authed users back to dashboard
+  // Public paths: chỉ /login tự điều hướng user đã đăng nhập về /dashboard;
+  // nếu có ?expired=1 thì xóa cookie cũ và cho phép ở lại /login (chống vòng lặp redirect).
+  // /portal luôn cho phép mở tự do kể cả khi nhân viên/Admin đang đăng nhập để kiểm tra & chia sẻ.
   if (isPublic(pathname)) {
-    if (isAuthed) {
+    if (pathname === "/login" && req.nextUrl.searchParams.get("expired") === "1") {
+      const res = NextResponse.next();
+      res.cookies.delete("access_token");
+      res.cookies.delete("refresh_token");
+      res.cookies.delete("user_id");
+      return res;
+    }
+    if (isAuthed && pathname === "/login") {
       return NextResponse.redirect(new URL("/dashboard", req.url));
     }
     return NextResponse.next();

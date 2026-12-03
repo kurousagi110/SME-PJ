@@ -1,8 +1,21 @@
 import logger from "../utils/logger.js";
+import { encryptStoredSecret, decryptStoredSecret } from "../utils/securityHelpers.js";
 
 let aiSettingsCol = null;
 
 export default class AiConfigDAO {
+  static encryptStoredKey(plainKey) {
+    return encryptStoredSecret(plainKey);
+  }
+
+  static decryptStoredKey(storedKey) {
+    try {
+      return decryptStoredSecret(storedKey);
+    } catch (err) {
+      logger.error("AiConfigDAO.decryptStoredKey error", { error: err.message });
+      return "";
+    }
+  }
   static async injectDB(conn) {
     if (aiSettingsCol) return;
     const dbName = process.env.SME_DB_NAME || process.env.DB_NAME || "SME_db_mongo";
@@ -28,7 +41,7 @@ export default class AiConfigDAO {
       const envOpenAI = process.env.OPENAI_API_KEY || "";
 
       let provider = doc?.provider || (envGemini ? "gemini" : envOpenAI ? "openai" : "gemini");
-      let rawKey = doc?.api_key || (provider === "openai" ? envOpenAI : envGemini);
+      let rawKey = this.decryptStoredKey(doc?.api_key) || (provider === "openai" ? envOpenAI : envGemini);
       let model = doc?.model || (provider === "openai" ? "gpt-4o-mini" : "gemini-1.5-flash");
       let isActive = Boolean(doc?.is_active !== undefined ? doc.is_active : rawKey);
 
@@ -63,7 +76,7 @@ export default class AiConfigDAO {
       const envOpenAI = process.env.OPENAI_API_KEY || "";
 
       let provider = doc?.provider || (envGemini ? "gemini" : envOpenAI ? "openai" : "gemini");
-      let apiKey = doc?.api_key || (provider === "openai" ? envOpenAI : envGemini);
+      let apiKey = this.decryptStoredKey(doc?.api_key) || (provider === "openai" ? envOpenAI : envGemini);
       let model = doc?.model || (provider === "openai" ? "gpt-4o-mini" : "gemini-1.5-flash");
       let isActive = doc?.is_active !== undefined ? doc.is_active : Boolean(apiKey);
 
@@ -84,12 +97,16 @@ export default class AiConfigDAO {
       if (!aiSettingsCol) return { error: new Error("Database not connected") };
 
       let existing = await aiSettingsCol.findOne({ _id: "global_ai_config" });
-      const finalKey = api_key !== undefined && api_key !== "" ? api_key.trim() : existing?.api_key || "";
+      const plainFinalKey =
+        api_key !== undefined && api_key !== ""
+          ? api_key.trim()
+          : this.decryptStoredKey(existing?.api_key) || "";
+      const encryptedKey = plainFinalKey ? this.encryptStoredKey(plainFinalKey) : "";
 
       const updateDoc = {
         _id: "global_ai_config",
         provider: provider === "openai" ? "openai" : "gemini",
-        api_key: finalKey,
+        api_key: encryptedKey,
         model: model || (provider === "openai" ? "gpt-4o-mini" : "gemini-1.5-flash"),
         is_active: Boolean(is_active),
         updated_at: new Date(),
@@ -106,8 +123,8 @@ export default class AiConfigDAO {
         config: {
           provider: updateDoc.provider,
           model: updateDoc.model,
-          has_key: Boolean(updateDoc.api_key),
-          masked_key: this.maskApiKey(updateDoc.api_key),
+          has_key: Boolean(plainFinalKey),
+          masked_key: this.maskApiKey(plainFinalKey),
           is_active: updateDoc.is_active,
         },
       };
@@ -123,8 +140,11 @@ export default class AiConfigDAO {
       if (!key) return { success: false, message: "Vui lòng nhập API Key" };
 
       if (provider === "gemini") {
-        const m = model || "gemini-1.5-flash";
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`;
+        const m = String(model || "gemini-1.5-flash").trim();
+        if (!/^[a-zA-Z0-9._-]{1,64}$/.test(m)) {
+          return { success: false, message: "Tên model Gemini không hợp lệ" };
+        }
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`;
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },

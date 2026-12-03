@@ -56,7 +56,7 @@ export class WarrantyDAO {
         { ma_bao_hanh: clean },
         { ma_dh: clean },
       ],
-    }).sort({ created_at: -1 }).toArray();
+    }).sort({ created_at: -1 }).limit(100).toArray();
   }
 
   static async create(doc, createdBy = null) {

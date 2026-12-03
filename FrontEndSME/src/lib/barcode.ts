@@ -21,6 +21,18 @@ const START_CODE_B = 104;
 const STOP_CODE = 106;
 
 /**
+ * Escape ký tự đặc biệt HTML/XML để chống Stored XSS khi render SVG hoặc in hóa đơn.
+ */
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
  * Encodes an ASCII string into Code 128 Set B pattern widths
  */
 export function generateCode128SvgString(text: string, height: number = 40, showText: boolean = false): string {
@@ -62,8 +74,9 @@ export function generateCode128SvgString(text: string, height: number = 40, show
   const totalWidth = currentX;
   const totalHeight = showText ? height + 16 : height;
 
+  const safeText = escapeHtml(clean);
   const textElement = showText
-    ? `<text x="${totalWidth / 2}" y="${height + 13}" font-family="monospace, monospace" font-size="12" font-weight="bold" text-anchor="middle" fill="#000000">${clean}</text>`
+    ? `<text x="${totalWidth / 2}" y="${height + 13}" font-family="monospace, monospace" font-size="12" font-weight="bold" text-anchor="middle" fill="#000000">${safeText}</text>`
     : "";
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${totalHeight}" width="100%" height="${totalHeight}" style="display:block;margin:0 auto;">${rects.join("")}${textElement}</svg>`;
@@ -131,9 +144,9 @@ export function printBarcodeLabels(items: BarcodePrintItem[], template: LabelTem
       .map(
         (it) => `
       <div class="label-item">
-        <div class="label-title">${it.name}</div>
+        <div class="label-title">${escapeHtml(it.name)}</div>
         <div class="barcode-wrapper">${generateCode128SvgString(it.code, 28, true)}</div>
-        <div class="label-price">${it.price ? it.price.toLocaleString("vi-VN") + " đ" : it.code}</div>
+        <div class="label-price">${it.price ? it.price.toLocaleString("vi-VN") + " đ" : escapeHtml(it.code)}</div>
       </div>
     `
       )
@@ -163,9 +176,9 @@ export function printBarcodeLabels(items: BarcodePrintItem[], template: LabelTem
       .map(
         (it) => `
       <div class="label-item">
-        <div class="label-title">${it.name}</div>
+        <div class="label-title">${escapeHtml(it.name)}</div>
         <div class="barcode-wrapper">${generateCode128SvgString(it.code, 34, true)}</div>
-        <div class="label-price">${it.price ? it.price.toLocaleString("vi-VN") + " đ" : it.code}</div>
+        <div class="label-price">${it.price ? it.price.toLocaleString("vi-VN") + " đ" : escapeHtml(it.code)}</div>
       </div>
     `
       )
@@ -204,9 +217,9 @@ export function printBarcodeLabels(items: BarcodePrintItem[], template: LabelTem
           .map(
             (it) => `
           <div class="label-item">
-            <div class="label-title">${it.name}</div>
+            <div class="label-title">${escapeHtml(it.name)}</div>
             <div class="barcode-wrapper">${generateCode128SvgString(it.code, template === "a4_65" ? 22 : 30, true)}</div>
-            <div class="label-price">${it.price ? it.price.toLocaleString("vi-VN") + " đ" : it.code}</div>
+            <div class="label-price">${it.price ? it.price.toLocaleString("vi-VN") + " đ" : escapeHtml(it.code)}</div>
           </div>
         `
           )
@@ -280,7 +293,7 @@ export function printPosThermalReceipt(data: PosReceiptData) {
     <html lang="vi">
     <head>
       <meta charset="utf-8">
-      <title>Hóa Đơn Bán Lẻ - ${data.orderCode}</title>
+      <title>Hóa Đơn Bán Lẻ - ${escapeHtml(data.orderCode)}</title>
       <style>
         @page {
           size: 80mm auto;
@@ -377,11 +390,11 @@ export function printPosThermalReceipt(data: PosReceiptData) {
       <div class="divider"></div>
 
       <div class="title">HÓA ĐƠN BÁN LẺ</div>
-      <div class="info-row"><span>Số HĐ:</span> <strong>${data.orderCode}</strong></div>
-      <div class="info-row"><span>Ngày:</span> <span>${data.createdAt}</span></div>
-      <div class="info-row"><span>Thu ngân:</span> <span>${data.cashierName}</span></div>
-      <div class="info-row"><span>Khách hàng:</span> <span>${data.customerName}</span></div>
-      ${data.customerPhone ? `<div class="info-row"><span>SĐT:</span> <span>${data.customerPhone}</span></div>` : ""}
+      <div class="info-row"><span>Số HĐ:</span> <strong>${escapeHtml(data.orderCode)}</strong></div>
+      <div class="info-row"><span>Ngày:</span> <span>${escapeHtml(data.createdAt)}</span></div>
+      <div class="info-row"><span>Thu ngân:</span> <span>${escapeHtml(data.cashierName)}</span></div>
+      <div class="info-row"><span>Khách hàng:</span> <span>${escapeHtml(data.customerName)}</span></div>
+      ${data.customerPhone ? `<div class="info-row"><span>SĐT:</span> <span>${escapeHtml(data.customerPhone)}</span></div>` : ""}
 
       <table>
         <thead>
@@ -396,10 +409,10 @@ export function printPosThermalReceipt(data: PosReceiptData) {
             .map(
               (it) => `
             <tr>
-              <td colspan="3" class="item-name">${it.name}</td>
+              <td colspan="3" class="item-name">${escapeHtml(it.name)}</td>
             </tr>
             <tr>
-              <td style="font-size: 10px; color: #444;">${it.code}</td>
+              <td style="font-size: 10px; color: #444;">${escapeHtml(it.code)}</td>
               <td class="text-center">${it.quantity} x ${it.price.toLocaleString("vi-VN")}</td>
               <td class="text-right">${it.total.toLocaleString("vi-VN")} đ</td>
             </tr>

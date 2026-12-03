@@ -1,26 +1,32 @@
 // // lib/http.ts — server-side fetcher (Next.js Server Components / Server Actions)
 
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { refreshTokenAction } from "@/app/actions/auth";
 
-// Bug fix: in-flight refresh dedupe. Without this, N parallel requests
-// that all 401 would each fire a refresh, causing:
-//   1) Multiple "previous refresh token" to be revoked server-side
-//      (atomic $pull+$push rotates the slot, so a 2nd concurrent
-//      refresh hits a slot that no longer contains the original token).
-//   2) Multiple Set-Cookie responses overwriting each other.
-let refreshInFlight: Promise<string | null> | null = null;
+// SECURITY: Dedupe refresh theo từng phiên đăng nhập (hash của refresh_token),
+// TUYỆT ĐỐI không dùng 1 biến global duy nhất cho cả server Node.js vì sẽ gây
+// rò rỉ accessToken chéo giữa 2 user cùng bị 401 tại một thời điểm.
+const refreshInFlightBySession = new Map<string, Promise<string | null>>();
 
-async function ensureFreshToken(): Promise<string | null> {
-  if (!refreshInFlight) {
-    refreshInFlight = refreshTokenAction()
+function getRefreshSessionKey(refreshToken: string): string {
+  return crypto.createHash("sha256").update(refreshToken).digest("hex");
+}
+
+async function ensureFreshToken(refreshToken: string): Promise<string | null> {
+  if (!refreshToken) return null;
+  const sessionKey = getRefreshSessionKey(refreshToken);
+  let pending = refreshInFlightBySession.get(sessionKey);
+  if (!pending) {
+    pending = refreshTokenAction()
       .then((res) => (res?.success && res?.accessToken ? (res.accessToken as string) : null))
       .catch(() => null)
       .finally(() => {
-        refreshInFlight = null;
+        refreshInFlightBySession.delete(sessionKey);
       });
+    refreshInFlightBySession.set(sessionKey, pending);
   }
-  return refreshInFlight;
+  return pending;
 }
 
 async function request(path: string, options: RequestInit = {}, retry = false) {
@@ -38,7 +44,7 @@ async function request(path: string, options: RequestInit = {}, retry = false) {
   if (!token && !retry) {
     const refreshToken = cookieStore.get("refresh_token")?.value;
     if (refreshToken) {
-      const refreshed = await ensureFreshToken();
+      const refreshed = await ensureFreshToken(refreshToken);
       if (refreshed) token = refreshed;
     }
   }
@@ -65,8 +71,8 @@ async function request(path: string, options: RequestInit = {}, retry = false) {
     }
 
     // SECURITY: do NOT pass userId — backend now derives it from the JWT.
-    // Use the in-flight dedupe so parallel 401s share one refresh call.
-    const newAccessToken = await ensureFreshToken();
+    // Dedupe theo từng refreshToken để không bao giờ chia sẻ token chéo giữa các user.
+    const newAccessToken = await ensureFreshToken(refreshToken);
     if (!newAccessToken) {
       throw new Error("Hết phiên đăng nhập, vui lòng đăng nhập lại.");
     }
