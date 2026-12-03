@@ -97,7 +97,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       path: "/socket.io/",
       withCredentials: true,
       reconnection: true,
-      reconnectionAttempts: Infinity,
+      reconnectionAttempts: 10,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 10000,
       randomizationFactor: 0.5,
@@ -105,10 +105,38 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     });
 
     socketRef.current = socket;
+    let isRefreshingAuth = false;
 
-    socket.on("connect_error", (err) => {
+    socket.on("connect_error", async (err) => {
       // Luôn log lỗi kết nối — không chứa dữ liệu nhạy cảm.
       console.error("[socket] connect_error:", err.message);
+
+      // Khi access_token hết hạn sau 15 phút, chủ động gọi /api/auth/refresh trước khi nối lại
+      // để tránh mất kết nối realtime vĩnh viễn và spam reconnect.
+      const isAuthError =
+        err.message === "TOKEN_INVALID" ||
+        err.message === "MISSING_TOKEN" ||
+        err.message === "TOKEN_EXPIRED";
+
+      if (isAuthError && !isRefreshingAuth) {
+        isRefreshingAuth = true;
+        try {
+          const res = await fetch("/api/auth/refresh", {
+            method: "POST",
+            credentials: "include",
+          });
+          if (res.ok) {
+            socket.connect();
+          } else {
+            // Phiên đã hết hạn hẳn → dừng reconnect để không spam server
+            socket.disconnect();
+          }
+        } catch {
+          // Lỗi mạng tạm thời → để cơ chế backoff xử lý
+        } finally {
+          isRefreshingAuth = false;
+        }
+      }
     });
 
     socket.on("notification", (raw: any) => {

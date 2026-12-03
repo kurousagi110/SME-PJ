@@ -131,6 +131,9 @@ export default class BatchDAO {
    */
   static async suggestFEFO(item_id, requestedQty) {
     try {
+      if (!ObjectId.isValid(String(item_id))) {
+        return { allocated: [], remaining: Number(requestedQty) || 0, fullyAllocated: false };
+      }
       const batches = await batchCol
         .find({
           item_id: new ObjectId(String(item_id)),
@@ -138,6 +141,7 @@ export default class BatchDAO {
           trang_thai: "active",
         })
         .sort({ han_su_dung: 1, created_at: 1 })
+        .limit(500)
         .toArray();
 
       let remaining = Number(requestedQty);

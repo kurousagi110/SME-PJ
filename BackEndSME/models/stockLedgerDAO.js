@@ -473,6 +473,8 @@ export default class StockLedgerDAO {
               { "items.nguyen_lieu_id": { $in: itemObjectIds } },
             ],
           })
+          .sort({ created_at: -1 })
+          .limit(5000)
           .toArray(),
 
         // 2. Sale orders
@@ -485,6 +487,8 @@ export default class StockLedgerDAO {
               { "items.san_pham_id": { $in: itemObjectIds } },
             ],
           })
+          .sort({ created_at: -1 })
+          .limit(5000)
           .toArray(),
 
         // 3. Production logs
@@ -495,6 +499,8 @@ export default class StockLedgerDAO {
               { "nguyen_lieu_used.nguyen_lieu_id": { $in: itemObjectIds } },
             ],
           })
+          .sort({ created_at: -1 })
+          .limit(5000)
           .toArray(),
 
         // 4. Stock adjustments
@@ -506,6 +512,8 @@ export default class StockLedgerDAO {
               { "items.item_id": { $in: itemObjectIds } },
             ],
           })
+          .sort({ created_at: -1 })
+          .limit(5000)
           .toArray(),
 
         // 5. RMA returns
@@ -517,6 +525,8 @@ export default class StockLedgerDAO {
               { "san_pham.ma_sp": { $in: productCodes } },
             ],
           })
+          .sort({ created_at: -1 })
+          .limit(5000)
           .toArray(),
       ]);
 

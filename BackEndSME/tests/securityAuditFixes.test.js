@@ -1,5 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 import {
   hashRefreshToken,
@@ -11,6 +14,8 @@ import {
   generateAttendanceQrToken,
   verifyAttendanceQrToken,
 } from "../utils/hrEssEngine.js";
+
+const ROOT = path.resolve(import.meta.dirname, "../..");
 
 describe("Security Audit Fixes", () => {
   it("distinguishes refresh tokens sharing the exact same first 72 bytes (no bcrypt truncation)", () => {
@@ -59,5 +64,36 @@ describe("Security Audit Fixes", () => {
       if (prevJwt === undefined) delete process.env.JWT_SECRET;
       else process.env.JWT_SECRET = prevJwt;
     }
+  });
+
+  it("configures Docker Compose with dynamic ALLOWED_ORIGINS, COOKIE_SECURE, and MongoDB rs0 replica set", () => {
+    const compose = fs.readFileSync(path.join(ROOT, "docker-compose.yml"), "utf8");
+    assert.match(compose, /ALLOWED_ORIGINS:\s*\$\{ALLOWED_ORIGINS:-/);
+    assert.match(compose, /COOKIE_SECURE:\s*\$\{COOKIE_SECURE:-true\}/);
+    assert.match(compose, /replicaSet=rs0/);
+    assert.match(compose, /mongo-rs-entrypoint\.sh/);
+
+    const rsScript = path.join(ROOT, "scripts/mongo-rs-entrypoint.sh");
+    assert.equal(fs.existsSync(rsScript), true);
+    execFileSync("bash", ["-n", rsScript]);
+  });
+
+  it("uses bounded express-rate-limit in portal.route.js (no unbounded Map memory leak)", () => {
+    const portalRoute = fs.readFileSync(path.join(ROOT, "BackEndSME/routes/v1/portal.route.js"), "utf8");
+    assert.match(portalRoute, /import rateLimit from "express-rate-limit"/);
+    assert.doesNotMatch(portalRoute, /const rateBuckets = new Map/);
+  });
+
+  it("prevents frontend auth redirect loops and refreshes Socket.IO tokens on auth error", () => {
+    const clearRoute = path.join(ROOT, "FrontEndSME/src/app/api/auth/clear-session/route.ts");
+    assert.equal(fs.existsSync(clearRoute), true);
+
+    const middleware = fs.readFileSync(path.join(ROOT, "FrontEndSME/src/middleware.ts"), "utf8");
+    assert.match(middleware, /expired/);
+    assert.match(middleware, /cookies\.delete\("refresh_token"\)/);
+
+    const socketHook = fs.readFileSync(path.join(ROOT, "FrontEndSME/src/hooks/useSocket.tsx"), "utf8");
+    assert.doesNotMatch(socketHook, /reconnectionAttempts:\s*Infinity/);
+    assert.match(socketHook, /\/api\/auth\/refresh/);
   });
 });

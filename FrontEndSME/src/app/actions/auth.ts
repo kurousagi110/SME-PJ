@@ -6,16 +6,23 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 
+function isSecureCookie(): boolean {
+  if (process.env.COOKIE_SECURE === "false") return false;
+  if (process.env.COOKIE_SECURE === "true") return true;
+  return process.env.NODE_ENV === "production";
+}
+
 async function setAuthCookies(
   userId: string,
   accessToken: string,
   refreshToken: string
 ) {
   const cookieStore = await cookies();
+  const secure = isSecureCookie();
 
   cookieStore.set("user_id", userId, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure,
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
     sameSite: "lax",
@@ -23,7 +30,7 @@ async function setAuthCookies(
 
   cookieStore.set("access_token", accessToken, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure,
     path: "/",
     maxAge: 60 * 15,
     sameSite: "lax",
@@ -31,7 +38,7 @@ async function setAuthCookies(
 
   cookieStore.set("refresh_token", refreshToken, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure,
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
     sameSite: "lax",
@@ -185,7 +192,7 @@ export async function refreshTokenAction() {
     const cookieStore = await cookies();
     const refreshToken = cookieStore.get("refresh_token")?.value;
     if (!refreshToken) {
-      redirect("/login");
+      redirect("/api/auth/clear-session");
     }
 
     const res = await fetch(url, {
@@ -195,36 +202,49 @@ export async function refreshTokenAction() {
       cache: "no-store",
     });
 
-    // Bug fix: previously checked `result.status === 401` but the backend
-    // returns {success, data} envelope with HTTP status on `res`, not on
-    // the parsed body. When refresh genuinely failed, we silently returned
-    // success:true and continued using a stale access_token.
+    // Khi refresh thất bại (hết hạn / bị thu hồi), xóa cookie qua /api/auth/clear-session
+    // để tránh vòng lặp redirect /login <-> /dashboard với middleware.
     if (!res.ok) {
-      redirect("/login");
+      try {
+        cookieStore.delete("access_token");
+        cookieStore.delete("refresh_token");
+        cookieStore.delete("user_id");
+      } catch {
+        // Bỏ qua nếu đang chạy trong Server Component (read-only cookies); route clear-session sẽ xóa
+      }
+      redirect("/api/auth/clear-session");
     }
 
     const result = await res.json();
     const { accessToken, refreshToken: newRefreshToken } = result.data ?? {};
     if (!accessToken || !newRefreshToken) {
-      redirect("/login");
+      redirect("/api/auth/clear-session");
     }
 
-    cookieStore.set("access_token", accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 15,
-      sameSite: "lax",
-    });
+    const secure = isSecureCookie();
+    let persisted = true;
+    try {
+      cookieStore.set("access_token", accessToken, {
+        httpOnly: true,
+        secure,
+        path: "/",
+        maxAge: 60 * 15,
+        sameSite: "lax",
+      });
 
-    cookieStore.set("refresh_token", newRefreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-      sameSite: "lax",
-    });
-    return { success: true, accessToken };
+      cookieStore.set("refresh_token", newRefreshToken, {
+        httpOnly: true,
+        secure,
+        path: "/",
+        maxAge: 60 * 60 * 24 * 7,
+        sameSite: "lax",
+      });
+    } catch {
+      // Trong Next.js Server Component (RSC), cookies().set() bị chặn;
+      // vẫn trả accessToken mới để request hiện tại hoàn tất thay vì đá văng user.
+      persisted = false;
+    }
+    return { success: true, accessToken, persisted };
   } catch (err: any) {
     if (err?.message?.includes("NEXT_REDIRECT")) throw err;
     return {

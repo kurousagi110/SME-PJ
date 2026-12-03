@@ -145,22 +145,44 @@ export default class DoiTacDAO {
       const partnerNames = partners.map((p) => p.ten).filter(Boolean);
       const allOrders = partnerNames.length > 0
         ? await donHangCol
-            .find({
-              $or: [
-                { khach_hang_ten: { $in: partnerNames } },
-                { "khach_hang.ten": { $in: partnerNames } },
-                { nha_cung_cap_ten: { $in: partnerNames } },
-                { "nha_cung_cap.ten": { $in: partnerNames } },
-              ],
-              trang_thai: { $nin: ["draft", "cancelled", "deleted"] },
-            })
+            .find(
+              {
+                $or: [
+                  { khach_hang_ten: { $in: partnerNames } },
+                  { "khach_hang.ten": { $in: partnerNames } },
+                  { nha_cung_cap_ten: { $in: partnerNames } },
+                  { "nha_cung_cap.ten": { $in: partnerNames } },
+                ],
+                trang_thai: { $nin: ["draft", "cancelled", "deleted"] },
+              },
+              {
+                projection: {
+                  ma_dh: 1,
+                  loai_don: 1,
+                  khach_hang_ten: 1,
+                  "khach_hang.ten": 1,
+                  nha_cung_cap_ten: 1,
+                  "nha_cung_cap.ten": 1,
+                  tong_tien: 1,
+                  thanh_tien: 1,
+                  created_at: 1,
+                  ngay_dat: 1,
+                },
+              }
+            )
+            .sort({ created_at: -1 })
+            .limit(5000)
             .toArray()
         : [];
 
       const allOrderCodes = allOrders.map((o) => o.ma_dh).filter(Boolean);
       const allReceipts = allOrderCodes.length > 0
         ? await soQuyCol
-            .find({ ma_chung_tu: { $in: allOrderCodes }, trang_thai: "active" })
+            .find(
+              { ma_chung_tu: { $in: allOrderCodes }, trang_thai: "active" },
+              { projection: { ma_chung_tu: 1, so_tien: 1 } }
+            )
+            .limit(10000)
             .toArray()
         : [];
 
