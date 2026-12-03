@@ -181,17 +181,27 @@ function signQrSlot(slot, secret) {
     .toUpperCase();
 }
 
+function resolveAttendanceQrSecret(explicitSecret) {
+  if (explicitSecret) return explicitSecret;
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Missing JWT_SECRET for QR attendance signing in production");
+  }
+  return "sme-qr-attendance-secret";
+}
+
 /**
  * Tạo mã QR chấm công xoay vòng theo thời gian (chống chụp ảnh gửi hộ).
  */
 export function generateAttendanceQrToken({
-  secret = process.env.JWT_SECRET || "sme-qr-attendance-secret",
+  secret,
   now = Date.now(),
   rotationSeconds = 120,
 } = {}) {
+  const resolvedSecret = resolveAttendanceQrSecret(secret);
   const stepMs = Math.max(30, Number(rotationSeconds) || 120) * 1000;
   const slot = Math.floor(Number(now) / stepMs);
-  const sig = signQrSlot(slot, secret);
+  const sig = signQrSlot(slot, resolvedSecret);
   const token = `SMEQR-${slot}-${sig}`;
   const expiresAt = new Date((slot + 1) * stepMs);
   return {
@@ -208,11 +218,12 @@ export function generateAttendanceQrToken({
 export function verifyAttendanceQrToken(
   token = "",
   {
-    secret = process.env.JWT_SECRET || "sme-qr-attendance-secret",
+    secret,
     now = Date.now(),
     rotationSeconds = 120,
   } = {}
 ) {
+  const resolvedSecret = resolveAttendanceQrSecret(secret);
   const clean = String(token || "").trim().toUpperCase();
   const parts = clean.split("-");
   if (parts.length !== 3 || parts[0] !== "SMEQR") {
@@ -230,7 +241,7 @@ export function verifyAttendanceQrToken(
     return { valid: false, message: "Mã QR chấm công đã hết hạn, vui lòng quét mã mới tại quầy" };
   }
 
-  const expected = signQrSlot(tokenSlot, secret);
+  const expected = signQrSlot(tokenSlot, resolvedSecret);
   if (sig !== expected) {
     return { valid: false, message: "Chữ ký mã QR chấm công không khớp" };
   }

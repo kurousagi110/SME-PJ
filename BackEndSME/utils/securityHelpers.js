@@ -6,6 +6,52 @@
  */
 
 import crypto from "node:crypto";
+import { encryptTotpSecret, decryptTotpSecret } from "./totp.js";
+
+const SECRET_ENC_PREFIX = "enc:v1:";
+
+/**
+ * Hash toàn bộ chuỗi Refresh Token (JWT) bằng HMAC-SHA256 để tránh lỗi cắt cụt 72 bytes của bcrypt.
+ */
+export function hashRefreshToken(refreshToken, secretKey) {
+  const key = String(secretKey ?? process.env.JWT_REFRESH_SECRET ?? process.env.JWT_SECRET ?? "");
+  const digest = crypto
+    .createHmac("sha256", key)
+    .update(String(refreshToken || ""))
+    .digest("hex");
+  return `hmac-sha256:${digest}`;
+}
+
+/**
+ * Kiểm tra chuỗi Refresh Token với hash đã lưu (timing-safe).
+ * Trả về `null` nếu storedHash là định dạng bcrypt cũ (để caller fallback bcrypt.compare).
+ */
+export function verifyHmacRefreshTokenHash(refreshToken, storedHash, secretKey) {
+  if (!refreshToken || !storedHash || typeof storedHash !== "string") return false;
+  if (!storedHash.startsWith("hmac-sha256:")) return null;
+  const expected = hashRefreshToken(refreshToken, secretKey);
+  return timingSafeEqualStrings(expected, storedHash);
+}
+
+/**
+ * Mã hóa API key / secret lưu trong DB bằng AES-256-GCM (có tiền tố enc:v1:).
+ */
+export function encryptStoredSecret(plainSecret, keyMaterial) {
+  if (!plainSecret || typeof plainSecret !== "string") return "";
+  const trimmed = plainSecret.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith(SECRET_ENC_PREFIX)) return trimmed;
+  return `${SECRET_ENC_PREFIX}${encryptTotpSecret(trimmed, keyMaterial)}`;
+}
+
+/**
+ * Giải mã API key / secret lưu trong DB. Tương thích ngược với giá trị plaintext cũ.
+ */
+export function decryptStoredSecret(storedSecret, keyMaterial) {
+  if (!storedSecret || typeof storedSecret !== "string") return "";
+  if (!storedSecret.startsWith(SECRET_ENC_PREFIX)) return storedSecret;
+  return decryptTotpSecret(storedSecret.slice(SECRET_ENC_PREFIX.length), keyMaterial);
+}
 
 /**
  * So sánh 2 chuỗi bí mật an toàn chống timing attack.

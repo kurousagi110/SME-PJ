@@ -4,6 +4,7 @@ import logger from "../utils/logger.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { escapeRegex } from "../utils/escapeRegex.js";
+import { hashRefreshToken, verifyHmacRefreshTokenHash } from "../utils/securityHelpers.js";
 import { ROLE_DEFINITIONS } from "../utils/permissions.js";
 import {
   generateTotpSecret,
@@ -64,8 +65,17 @@ export default class UsersDAO {
   static _signRefreshToken(uid, role = null) {
     return jwt.sign({ uid, role }, process.env.JWT_REFRESH_SECRET, { expiresIn: getRefreshExpires() });
   }
+  static _hashRefreshToken(refreshToken) {
+    return hashRefreshToken(refreshToken);
+  }
+  static async _verifyRefreshTokenHash(refreshToken, storedHash) {
+    const hmacMatch = verifyHmacRefreshTokenHash(refreshToken, storedHash);
+    if (hmacMatch !== null) return hmacMatch;
+    // Tương thích ngược với các token cũ đã lưu bằng bcrypt trước bản vá
+    return bcrypt.compare(refreshToken, storedHash);
+  }
   static async _storeRefreshToken(userId, refreshToken) {
-    const hashed = await bcrypt.hash(refreshToken, SALT_ROUNDS);
+    const hashed = this._hashRefreshToken(refreshToken);
     return users.updateOne(
       { _id: new ObjectId(userId) },
       {
@@ -81,7 +91,7 @@ export default class UsersDAO {
   }
   static async _hasRefreshToken(user, refreshToken) {
     for (const t of user?.tokens || []) {
-      if (await bcrypt.compare(refreshToken, t.hashed)) return true;
+      if (await this._verifyRefreshTokenHash(refreshToken, t.hashed)) return true;
     }
     return false;
   }
@@ -584,12 +594,12 @@ export default class UsersDAO {
       if (!user) throw new Error("User not found or inactive");
 
       // Single-use rotation: identify the SPECIFIC stored token matching this
-      // refreshToken (by bcrypt compare across stored hashes) so we can target
+      // refreshToken (HMAC-SHA256 timing-safe, fallback bcrypt cho token cũ) so we can target
       // it in the atomic update below. If no match → invalid/replayed.
       let matchedTokenId = null;
       for (const t of user?.tokens || []) {
         // eslint-disable-next-line no-await-in-loop
-        if (await bcrypt.compare(refreshToken, t.hashed)) {
+        if (await this._verifyRefreshTokenHash(refreshToken, t.hashed)) {
           matchedTokenId = t._id;
           break;
         }
@@ -602,7 +612,7 @@ export default class UsersDAO {
 
       const newAccessToken = this._signAccessToken(userId, role);
       const newRefreshToken = this._signRefreshToken(userId, role);
-      const hashedNewRefresh = await bcrypt.hash(newRefreshToken, SALT_ROUNDS);
+      const hashedNewRefresh = this._hashRefreshToken(newRefreshToken);
 
       // SECURITY: Atomic single-use rotation. The filter requires the OLD token
       // to still exist by its _id — if another concurrent /refresh already
@@ -657,7 +667,7 @@ export default class UsersDAO {
       const user = await users.findOne({ _id: new ObjectId(userId) }, { projection: { tokens: 1 } });
       if (!user) throw new Error("User not found");
       for (const t of user.tokens || []) {
-        if (await bcrypt.compare(refreshToken, t.hashed)) {
+        if (await this._verifyRefreshTokenHash(refreshToken, t.hashed)) {
           await users.updateOne(
             { _id: new ObjectId(userId) },
             { $pull: { tokens: { _id: t._id } }, $set: { updateAt: new Date() } }
