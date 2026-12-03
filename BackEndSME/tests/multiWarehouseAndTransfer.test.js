@@ -6,7 +6,7 @@ import {
   canTransitionTransfer,
   validateTransferDraft,
   computeTransferReceiptDelta,
-} from "../utils/warehouseTransferEngine.js";
+} from "../src/utils/warehouseTransferEngine.js";
 
 test("MultiWarehouse - provides 4 default operational warehouses", () => {
   const codes = DEFAULT_WAREHOUSES.map((w) => w.code);

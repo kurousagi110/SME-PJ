@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EInvoiceService } from "../services/einvoiceService.js";
-import { LogisticsService } from "../services/logisticsService.js";
+import { EInvoiceService } from "../src/services/einvoiceService.js";
+import { LogisticsService } from "../src/services/logisticsService.js";
 import {
   computeSafeChannelStock,
   computeChannelSettlement,
   normalizeExternalChannelOrder,
-} from "../utils/ecommerceSyncEngine.js";
+} from "../src/utils/ecommerceSyncEngine.js";
 
 test("EInvoiceService Adapters - builds MISA & Viettel payloads and reports adapter status", () => {
   const status = EInvoiceService.getAdapterStatus();

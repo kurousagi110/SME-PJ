@@ -5,7 +5,7 @@ import {
   formatOmniSearchResults,
   resolveOrderRoute,
   getAllowedSearchScopes,
-} from "../utils/omniSearch.js";
+} from "../src/utils/omniSearch.js";
 
 describe("Omni-Search Helpers (Ctrl + K Live Search)", () => {
   it("returns null for short queries (< 2 chars) and escapes ReDoS metacharacters", () => {

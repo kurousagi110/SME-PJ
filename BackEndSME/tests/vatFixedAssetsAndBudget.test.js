@@ -5,7 +5,7 @@ import {
   computeMonthlyDepreciation,
   computeBatchDepreciationRun,
   computeBudgetVarianceRows,
-} from "../utils/vatAssetBudgetEngine.js";
+} from "../src/utils/vatAssetBudgetEngine.js";
 
 test("VAT Declaration - computes output VAT, input VAT, payable vs carryforward credit", () => {
   const res = computeVatDeclaration({

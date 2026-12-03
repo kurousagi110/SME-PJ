@@ -7,7 +7,7 @@ import {
   inferRoleCode,
   hasPermission,
   getEffectivePermissions,
-} from "../utils/permissions.js";
+} from "../src/utils/permissions.js";
 
 test("RBAC - inferRoleCode resolves Vietnamese titles and explicit role_code", () => {
   assert.equal(inferRoleCode({ role: "admin" }), "admin");

@@ -11,7 +11,7 @@ import {
   decryptTotpSecret,
   generateRecoveryCodes,
   normalizeRecoveryCode,
-} from "../utils/totp.js";
+} from "../src/utils/totp.js";
 
 describe("TOTP 2FA (RFC 6238) & AES-256-GCM Helpers", () => {
   // Official RFC 6238 SHA-1 test secret: "12345678901234567890"

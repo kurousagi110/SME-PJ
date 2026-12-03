@@ -9,11 +9,11 @@ import {
   verifyHmacRefreshTokenHash,
   encryptStoredSecret,
   decryptStoredSecret,
-} from "../utils/securityHelpers.js";
+} from "../src/utils/securityHelpers.js";
 import {
   generateAttendanceQrToken,
   verifyAttendanceQrToken,
-} from "../utils/hrEssEngine.js";
+} from "../src/utils/hrEssEngine.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -79,7 +79,7 @@ describe("Security Audit Fixes", () => {
   });
 
   it("uses bounded express-rate-limit in portal.route.js (no unbounded Map memory leak)", () => {
-    const portalRoute = fs.readFileSync(path.join(ROOT, "BackEndSME/routes/v1/portal.route.js"), "utf8");
+    const portalRoute = fs.readFileSync(path.join(ROOT, "BackEndSME/src/routes/v1/portal.route.ts"), "utf8");
     assert.match(portalRoute, /import rateLimit from "express-rate-limit"/);
     assert.doesNotMatch(portalRoute, /const rateBuckets = new Map/);
   });

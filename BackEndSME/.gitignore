@@ -35,6 +35,7 @@ local.properties
 # node.js
 #
 node_modules/
+dist/
 npm-debug.log
 yarn-error.log
 # This project uses npm (not yarn). yarn.lock is dead weight that breaks

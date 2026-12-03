@@ -9,8 +9,8 @@ import {
   evaluateGeofence,
   generateAttendanceQrToken,
   verifyAttendanceQrToken,
-} from "../utils/hrEssEngine.js";
-import { computeKpiPayrollRow } from "../utils/payrollCalculator.js";
+} from "../src/utils/hrEssEngine.js";
+import { computeKpiPayrollRow } from "../src/utils/payrollCalculator.js";
 
 test("Vietnam PIT - computes 7-bracket progressive personal income tax accurately", () => {
   assert.equal(computeVietnamProgressivePit(0), 0);

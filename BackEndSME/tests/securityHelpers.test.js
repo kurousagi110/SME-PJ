@@ -4,7 +4,7 @@ import {
   timingSafeEqualStrings,
   validateExternalWebhookUrl,
   escapeSafeRegexPattern,
-} from "../utils/securityHelpers.js";
+} from "../src/utils/securityHelpers.js";
 
 describe("Security Helpers", () => {
   it("timingSafeEqualStrings compares secrets safely", () => {

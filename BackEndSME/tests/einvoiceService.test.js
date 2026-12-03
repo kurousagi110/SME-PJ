@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { EInvoiceService } from "../services/einvoiceService.js";
+import { EInvoiceService } from "../src/services/einvoiceService.js";
 
 describe("EInvoiceService honesty & mode guards", () => {
   const originalMode = process.env.EINVOICE_MODE;

@@ -5,7 +5,7 @@ import {
   rankRfqVendorQuotes,
   evaluateThreeWayMatch,
   computeVendorScorecardRows,
-} from "../utils/crmProcurementEngine.js";
+} from "../src/utils/crmProcurementEngine.js";
 
 test("CRM Pipeline - computes weighted forecast, win rate, and overdue follow-ups", () => {
   const now = new Date("2026-11-27T12:00:00Z");

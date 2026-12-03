@@ -1,14 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { detectEnterpriseAnomalies } from "../utils/anomalyEngine.js";
-import { computeCrmRfmAndChurn } from "../utils/crmIntelligence.js";
+import { detectEnterpriseAnomalies } from "../src/utils/anomalyEngine.js";
+import { computeCrmRfmAndChurn } from "../src/utils/crmIntelligence.js";
 import {
   buildCoOccurrenceMap,
   recommendCrossSellProducts,
   evaluateCartMarginGuard,
-} from "../utils/salesRecommendationEngine.js";
-import { mergeAutomationConfig, DEFAULT_AUTOMATION_CONFIG } from "../utils/automationConfig.js";
+} from "../src/utils/salesRecommendationEngine.js";
+import { mergeAutomationConfig, DEFAULT_AUTOMATION_CONFIG } from "../src/utils/automationConfig.js";
 
 describe("Phase 4: Enterprise Anomaly Detection Engine", () => {
   it("detects revenue drop, QC scrap spike, abnormal discount, and OPEX Z-score spike", () => {

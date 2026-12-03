@@ -4,9 +4,9 @@ import {
   timingSafeEqualStrings,
   validateExternalWebhookUrl,
   escapeSafeRegexPattern,
-} from "../utils/securityHelpers.js";
-import { DEFAULT_AUTOMATION_CONFIG, mergeAutomationConfig } from "../utils/automationConfig.js";
-import { computeAuditDiff, inferAuditSeverity } from "../utils/auditDiff.js";
+} from "../src/utils/securityHelpers.js";
+import { DEFAULT_AUTOMATION_CONFIG, mergeAutomationConfig } from "../src/utils/automationConfig.js";
+import { computeAuditDiff, inferAuditSeverity } from "../src/utils/auditDiff.js";
 
 /**
  * Bộ kiểm thử Cổng Khách hàng (/portal), Tự động hóa Đa kênh & Bảo mật Webhook / Audit Diff

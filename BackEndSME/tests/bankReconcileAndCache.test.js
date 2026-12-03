@@ -1,9 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { extractReferenceCodes, reconcileBankTransactions } from "../utils/bankReconcileEngine.js";
-import { withCache, cacheInvalidate, invalidateReportCaches, REPORT_CACHE_PREFIXES } from "../utils/cache.js";
-import { detectAgenticIntent } from "../utils/aiAgentParser.js";
+import { extractReferenceCodes, reconcileBankTransactions } from "../src/utils/bankReconcileEngine.js";
+import { withCache, cacheInvalidate, invalidateReportCaches, REPORT_CACHE_PREFIXES } from "../src/utils/cache.js";
+import { detectAgenticIntent } from "../src/utils/aiAgentParser.js";
 
 describe("Phase 1: Smart Bank Reconciliation Engine", () => {
   it("extracts ERP document codes from bank transfer descriptions", () => {
