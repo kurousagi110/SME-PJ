@@ -72,13 +72,22 @@ function buildPhongBanDocs() {
 
   return [
     {
-      ten_phong_ban: "Phòng giám đốc",
-      mo_ta: "Ban lãnh đạo, toàn quyền quản lý hệ thống",
+      ten_phong_ban: "Phòng quản trị hệ thống",
+      mo_ta: "Quản trị kỹ thuật, phân quyền và cấu hình toàn hệ thống",
       trang_thai: active,
       createAt: t, updateAt: t,
       chuc_vu: [
-        { _id: new ObjectId(), ten_chuc_vu: "Tổng giám đốc", mo_ta: "Lãnh đạo cao nhất doanh nghiệp", he_so_luong: 6.0, role_code: "admin", quyen_han: permsOf("admin"), trang_thai: active, createAt: t, updateAt: t },
-        { _id: new ObjectId(), ten_chuc_vu: "Giám đốc", mo_ta: "Người đứng đầu doanh nghiệp", he_so_luong: 5.0, role_code: "admin", quyen_han: permsOf("admin"), trang_thai: active, createAt: t, updateAt: t },
+        { _id: new ObjectId(), ten_chuc_vu: "Quản trị hệ thống", mo_ta: "Toàn quyền quản trị hệ thống (Admin)", he_so_luong: 4.5, role_code: "admin", quyen_han: permsOf("admin"), trang_thai: active, createAt: t, updateAt: t },
+      ],
+    },
+    {
+      ten_phong_ban: "Phòng giám đốc",
+      mo_ta: "Ban lãnh đạo, giám sát thông tin toàn bộ hệ thống",
+      trang_thai: active,
+      createAt: t, updateAt: t,
+      chuc_vu: [
+        { _id: new ObjectId(), ten_chuc_vu: "Tổng giám đốc", mo_ta: "Giám sát điều hành toàn bộ hệ thống", he_so_luong: 6.0, role_code: "director", quyen_han: permsOf("director"), trang_thai: active, createAt: t, updateAt: t },
+        { _id: new ObjectId(), ten_chuc_vu: "Giám đốc", mo_ta: "Giám sát thông tin toàn bộ các phòng ban", he_so_luong: 5.0, role_code: "director", quyen_han: permsOf("director"), trang_thai: active, createAt: t, updateAt: t },
         { _id: new ObjectId(), ten_chuc_vu: "Thư ký", mo_ta: "Thư ký Ban Giám đốc", he_so_luong: 2.2, role_code: "user", quyen_han: ["hr.view", "sales.view"], trang_thai: active, createAt: t, updateAt: t },
       ],
     },
@@ -142,18 +151,34 @@ function buildUserDocs(hashedPw) {
   const t = now();
   const permsOf = (code) => [...(ROLE_DEFINITIONS[code]?.permissions || [])];
   return [
-    /* 1 — Giám đốc / Admin */
+    /* 1 — Quản trị hệ thống (Admin Toàn quyền) */
     {
       ho_ten: "Nguyễn Văn Admin",
-      ngay_sinh: new Date("1975-03-15"),
+      ngay_sinh: new Date("1988-03-15"),
       tai_khoan: "admin",
       mat_khau: hashedPw,
       role: "admin",
+      is_admin: true,
       quyen_han: permsOf("admin"),
       trang_thai: 1,
       tokens: [],
-      phong_ban: { ten: "Phòng giám đốc",  mo_ta: "Ban lãnh đạo, toàn quyền quản lý hệ thống" },
-      chuc_vu:   { ten: "Giám đốc",        mo_ta: "Người đứng đầu doanh nghiệp", heSoluong: 5.0, role_code: "admin", quyen_han: permsOf("admin") },
+      phong_ban: { ten: "Phòng quản trị hệ thống", mo_ta: "Quản trị kỹ thuật, phân quyền và cấu hình toàn hệ thống" },
+      chuc_vu:   { ten: "Quản trị hệ thống",       mo_ta: "Toàn quyền quản trị hệ thống (Admin)", heSoluong: 4.5, role_code: "admin", quyen_han: permsOf("admin") },
+      createAt: t, updateAt: t,
+    },
+    /* 1b — Giám đốc (Chỉ giám sát thông tin toàn bộ hệ thống) */
+    {
+      ho_ten: "Nguyễn Văn Giám Đốc",
+      ngay_sinh: new Date("1975-05-10"),
+      tai_khoan: "giamdoc",
+      mat_khau: hashedPw,
+      role: "director",
+      is_admin: false,
+      quyen_han: permsOf("director"),
+      trang_thai: 1,
+      tokens: [],
+      phong_ban: { ten: "Phòng giám đốc", mo_ta: "Ban lãnh đạo, giám sát thông tin toàn bộ hệ thống" },
+      chuc_vu:   { ten: "Giám đốc",       mo_ta: "Giám sát thông tin toàn bộ các phòng ban", heSoluong: 5.0, role_code: "director", quyen_han: permsOf("director") },
       createAt: t, updateAt: t,
     },
     /* 2 — Trưởng phòng kinh doanh */

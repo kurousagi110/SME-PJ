@@ -7,6 +7,8 @@ import { ObjectId } from "mongodb";
 import ApiError from "../utils/ApiError.js";
 import {
   isAdminUserRecord,
+  isDirectorUserRecord,
+  isDepartmentManagerRecord,
   inferRoleCode,
   hasPermission,
 } from "../utils/permissions.js";
@@ -24,9 +26,14 @@ export function injectAuthDB(conn) {
   usersCol = conn.db(dbName).collection("users");
 }
 
-/** Single source of truth for admin-level role check. */
+/** Single source of truth for admin-level role check (chỉ Admin toàn quyền). */
 export function isAdminUser(user) {
   return isAdminUserRecord(user);
+}
+
+/** Kiểm tra vai trò Giám đốc (chỉ giám sát thông tin toàn bộ hệ thống). */
+export function isDirectorUser(user) {
+  return isDirectorUserRecord(user);
 }
 
 /**
@@ -105,6 +112,7 @@ export function verifyApprover(req, res, next) {
   const roleCode = inferRoleCode(user);
   const isApprover =
     isAdminUser(user) ||
+    isDirectorUser(user) ||
     user?.is_approver === true ||
     user?.role === "approver" ||
     roleCode === "warehouse_manager" ||
@@ -125,10 +133,11 @@ export function verifyApprovalHubAccess(req, res, next) {
   const roleCode = inferRoleCode(user);
   const allowed =
     isAdminUser(user) ||
+    isDirectorUser(user) ||
     user?.is_approver === true ||
     user?.role === "approver" ||
-    ["warehouse_manager", "sales_manager", "chief_accountant", "hr_manager"].includes(roleCode) ||
-    hasPermission(user, ["approvals.view", "warehouse.approve", "sales.approve", "payroll.manage"]);
+    ["warehouse_manager", "sales_manager", "chief_accountant", "hr_manager", "production_manager"].includes(roleCode) ||
+    hasPermission(user, ["approvals.view", "approvals.approve", "warehouse.approve", "sales.approve", "payroll.manage"]);
 
   if (!allowed) {
     return next(ApiError.forbidden("Không có quyền truy cập hộp thư phê duyệt", "FORBIDDEN"));
@@ -146,6 +155,7 @@ export function verifySalesManager(req, res, next) {
   const roleCode = inferRoleCode(user);
   const allowed =
     isAdminUser(user) ||
+    isDirectorUser(user) ||
     roleCode === "sales_manager" ||
     hasPermission(user, "sales.approve");
 
@@ -165,6 +175,7 @@ export function verifyOrderStatusApprover(req, res, next) {
   const roleCode = inferRoleCode(user);
   const allowed =
     isAdminUser(user) ||
+    isDirectorUser(user) ||
     user?.is_approver === true ||
     user?.role === "approver" ||
     ["warehouse_manager", "sales_manager", "production_manager"].includes(roleCode) ||
@@ -301,9 +312,11 @@ export function verifySelfOrAdminByMaNV(req, _res, next) {
   if (!user) return next(ApiError.unauthorized("Chưa xác thực", "UNAUTHORIZED"));
 
   const roleCode = inferRoleCode(user);
-  // Admin, quản lý phòng ban, nhân sự, kế toán trưởng, thủ kho được xem chấm công/lương theo phạm vi
+  const isReadMethod = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
+  // Admin toàn quyền; Giám đốc chỉ giám sát (GET); quản lý phòng ban/HR/Kế toán trưởng theo phạm vi
   if (
     isAdminUser(user) ||
+    (isDirectorUser(user) && isReadMethod) ||
     ["warehouse_manager", "hr_manager", "hr_staff", "chief_accountant", "sales_manager", "production_manager"].includes(roleCode) ||
     hasPermission(user, ["attendance.manage", "hr.view", "payroll.manage"])
   ) {
@@ -317,4 +330,75 @@ export function verifySelfOrAdminByMaNV(req, _res, next) {
   if (String(user.ma_nv || "") === String(targetMaNV)) return next();
 
   return next(ApiError.forbidden("Không có quyền xem dữ liệu chấm công / lương của nhân viên khác", "FORBIDDEN"));
+}
+
+/**
+ * verifyAuditViewer — Admin, Giám đốc (toàn hệ thống) và các Trưởng phòng (phạm vi phòng ban của mình).
+ */
+export function verifyAuditViewer(req, _res, next) {
+  const user = req.user;
+  if (!user) return next(ApiError.unauthorized("Chưa xác thực", "UNAUTHORIZED"));
+  if (
+    isAdminUser(user) ||
+    isDirectorUser(user) ||
+    isDepartmentManagerRecord(user) ||
+    hasPermission(user, "audit.view")
+  ) {
+    return next();
+  }
+  return next(ApiError.forbidden("Không có quyền xem Nhật ký hệ thống", "FORBIDDEN"));
+}
+
+const APPROVAL_PATH_PATTERN =
+  /\/(approvals|approve|reject|duyet|tu-choi|process|review|confirm)(\/|$)/i;
+
+/**
+ * enforceDepartmentAccess — Middleware cách ly dữ liệu giữa các phòng ban & phân quyền Giám đốc:
+ *  - `admin` (toàn quyền): truy cập toàn bộ GET/POST/PUT/PATCH/DELETE.
+ *  - `director` (Giám đốc):
+ *      + Được phép toàn bộ GET/HEAD/OPTIONS để giám sát thông tin toàn hệ thống.
+ *      + Được phép thực hiện các thao tác PHÊ DUYỆT / TỪ CHỐI (approvals/approve/reject/status).
+ *      + Các thao tác tạo/sửa/xóa nghiệp vụ khác trả 403 `DIRECTOR_READ_ONLY`.
+ *  - Phòng ban nghiệp vụ (kể cả Trưởng phòng): chỉ truy cập đúng phân hệ thuộc phòng ban của mình.
+ */
+export function enforceDepartmentAccess(allowedPermissions) {
+  return [
+    verifyToken,
+    (req, _res, next) => {
+      const user = req.user;
+      if (!user) return next(ApiError.unauthorized("Chưa xác thực", "UNAUTHORIZED"));
+
+      if (isAdminUser(user)) return next();
+
+      const isReadMethod =
+        req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
+
+      if (isDirectorUser(user)) {
+        const fullUrl = `${req.baseUrl || ""}${req.path || ""}`;
+        const isApprovalAction =
+          APPROVAL_PATH_PATTERN.test(fullUrl) ||
+          fullUrl.includes("/approvals") ||
+          (req.method === "PATCH" && /\/(status|trang-thai)(\/|$)/i.test(fullUrl));
+
+        if (isReadMethod || isApprovalAction) return next();
+        return next(
+          ApiError.forbidden(
+            "Vai trò Giám đốc chỉ có quyền giám sát (xem) và phê duyệt chứng từ, không thực hiện thao tác thay đổi dữ liệu vận hành",
+            "DIRECTOR_READ_ONLY"
+          )
+        );
+      }
+
+      if (!hasPermission(user, allowedPermissions)) {
+        return next(
+          ApiError.forbidden(
+            "Bạn không thuộc phòng ban được phân quyền truy cập dữ liệu phân hệ này",
+            "DEPARTMENT_ACCESS_DENIED"
+          )
+        );
+      }
+
+      return next();
+    },
+  ];
 }

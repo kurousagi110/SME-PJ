@@ -2,6 +2,7 @@
 import asyncHandler from "../middleware/asyncHandler.js";
 import { sendSuccess, buildPagination } from "../utils/response.js";
 import { escapeSafeRegexPattern } from "../utils/securityHelpers.js";
+import { getDepartmentAuditScope } from "../utils/permissions.js";
 
 let col = null;
 
@@ -25,9 +26,23 @@ export default class AuditLogController {
 
     const filter = {};
     if (action)     filter.action             = action;
-    if (module)     filter.module             = module;
     if (tai_khoan)  filter["user.tai_khoan"] = tai_khoan;
     if (severity)   filter.severity           = severity;
+
+    // Cách ly Nhật ký theo phòng ban:
+    // - Admin & Giám đốc (allowedModules === null): xem toàn bộ hệ thống.
+    // - Trưởng phòng: chỉ xem log thuộc các module của phòng ban mình.
+    const allowedModules = getDepartmentAuditScope(req.user);
+    if (allowedModules !== null) {
+      if (module) {
+        const reqMod = String(module);
+        filter.module = allowedModules.includes(reqMod) ? reqMod : "__FORBIDDEN_MODULE__";
+      } else {
+        filter.module = { $in: allowedModules };
+      }
+    } else if (module) {
+      filter.module = module;
+    }
     if (q && String(q).trim()) {
       const safeQ = escapeSafeRegexPattern(q);
       const regex = { $regex: safeQ, $options: "i" };

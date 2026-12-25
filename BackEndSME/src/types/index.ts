@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 
 export type RoleCode =
   | "admin"
+  | "director"
   | "sales_manager"
   | "sales_staff"
   | "chief_accountant"
