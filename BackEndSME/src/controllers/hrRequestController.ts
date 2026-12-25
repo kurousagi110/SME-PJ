@@ -13,7 +13,8 @@ import {
 import { notifyDepartment, notifyAdmin } from "../utils/socketManager.js";
 import { logAction } from "../utils/auditLogger.js";
 import { performedByOf } from "../utils/auditIdentity.js";
-import { isAdminUser } from "../middleware/auth.js";
+import { toLocalDateKey } from "../utils/date.js";
+import { isAdminUser, isDirectorUser } from "../middleware/auth.js";
 import { inferRoleCode, hasPermission } from "../utils/permissions.js";
 
 export default class HrRequestController {
@@ -23,7 +24,8 @@ export default class HrRequestController {
     const isManager =
       isAdminUser(req.user) ||
       inferRoleCode(req.user) === "hr_manager" ||
-      hasPermission(req.user, ["hr.manage", "approvals.view"]);
+      isDirectorUser(req.user) ||
+      hasPermission(req.user, "hr.manage");
 
     const filterUserId = mine === "true" || !isManager ? String(req.user?._id || "") : "";
     const data = await HrRequestDAO.list({ userId: filterUserId, status, type, page, limit });
@@ -66,7 +68,8 @@ export default class HrRequestController {
     const isHrApprover =
       isAdminUser(req.user) ||
       inferRoleCode(req.user) === "hr_manager" ||
-      hasPermission(req.user, ["hr.manage", "approvals.view"]);
+      isDirectorUser(req.user) ||
+      hasPermission(req.user, "hr.manage");
     if (!isHrApprover) {
       throw ApiError.forbidden("Bạn không có quyền phê duyệt đơn từ nhân sự");
     }
@@ -129,7 +132,7 @@ export default class HrRequestController {
     }
 
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const todayStr = toLocalDateKey(now);
     const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const maNv = String(req.user?.ma_nv || req.user?._id || "");
 

@@ -1,4 +1,5 @@
 // @ts-nocheck — Pending incremental strict-type hardening
+import { listIndexes } from "../config/indexes.js";
 import { ObjectId } from "mongodb";
 import logger from "../utils/logger.js";
 import { escapeRegex } from "../utils/escapeRegex.js";
@@ -37,7 +38,7 @@ function buildWeightsFromTextKey(keySpec = {}) {
 }
 
 async function ensureNormalIndex(col, keySpec, options = {}) {
-  const indexes = await col.indexes();
+  const indexes = await listIndexes(col);
   const existed = indexes.find((i) => sameKey(i.key, keySpec));
 
   // Nếu đã tồn tại cùng key:
@@ -58,7 +59,7 @@ async function ensureNormalIndex(col, keySpec, options = {}) {
 
 async function ensureTextIndex(col, keySpec, options = {}) {
   const rebuild = String(process.env.REBUILD_TEXT_INDEX || "").toLowerCase() === "true";
-  const indexes = await col.indexes();
+  const indexes = await listIndexes(col);
 
   const desiredWeights = options.weights || buildWeightsFromTextKey(keySpec);
   const desiredDefaultLang = options.default_language || "none";
@@ -432,6 +433,24 @@ export default class NguyenLieuDAO {
     }
   }
   // Trong NguyenLieuDAO.js (giả sử collection handle là nguyenLieu)
+  static async getLowStock({ threshold, limit = 50 } = {}) {
+    try {
+      // Không truyền ngưỡng thì dùng mức tồn tối thiểu riêng của từng vật tư.
+      const minimum = Number.isFinite(threshold) ? threshold : { $ifNull: ["$ton_toi_thieu", 10] };
+      return await nguyen_lieu
+        .find({
+          trang_thai: { $nin: [0, "deleted"] },
+          $expr: { $lte: [{ $ifNull: ["$so_luong", 0] }, minimum] },
+        })
+        .sort({ so_luong: 1 })
+        .limit(Math.min(200, Math.max(1, Number(limit) || 50)))
+        .toArray();
+    } catch (e) {
+      logger.error("getLowStock error", { error: e.message });
+      return { error: e };
+    }
+  }
+
   static async getAllStock(params = {}) {
     try {
       const page = Math.max(1, Number(params.page) || 1);

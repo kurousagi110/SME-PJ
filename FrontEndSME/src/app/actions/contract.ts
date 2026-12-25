@@ -3,6 +3,7 @@
 import { http } from "@/lib/http";
 
 export interface ContractMilestone {
+  so_tien_da_thu?: number;
   dot: number;
   ten_dot: string;
   ty_le: number;

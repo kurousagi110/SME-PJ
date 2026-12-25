@@ -1,4 +1,5 @@
 // @ts-nocheck — Pending incremental strict-type hardening
+import { resolveAiModel } from "../config/aiModels.js";
 import logger from "../utils/logger.js";
 import { encryptStoredSecret, decryptStoredSecret } from "../utils/securityHelpers.js";
 
@@ -43,7 +44,7 @@ export default class AiConfigDAO {
 
       let provider = doc?.provider || (envGemini ? "gemini" : envOpenAI ? "openai" : "gemini");
       let rawKey = this.decryptStoredKey(doc?.api_key) || (provider === "openai" ? envOpenAI : envGemini);
-      let model = doc?.model || (provider === "openai" ? "gpt-4o-mini" : "gemini-1.5-flash");
+      let model = resolveAiModel(provider, doc?.model);
       let isActive = Boolean(doc?.is_active !== undefined ? doc.is_active : rawKey);
 
       return {
@@ -58,7 +59,7 @@ export default class AiConfigDAO {
       logger.error("AiConfigDAO.getConfig error", { error: err.message });
       return {
         provider: "gemini",
-        model: "gemini-1.5-flash",
+        model: resolveAiModel("gemini"),
         has_key: false,
         masked_key: "",
         is_active: false,
@@ -78,7 +79,7 @@ export default class AiConfigDAO {
 
       let provider = doc?.provider || (envGemini ? "gemini" : envOpenAI ? "openai" : "gemini");
       let apiKey = this.decryptStoredKey(doc?.api_key) || (provider === "openai" ? envOpenAI : envGemini);
-      let model = doc?.model || (provider === "openai" ? "gpt-4o-mini" : "gemini-1.5-flash");
+      let model = resolveAiModel(provider, doc?.model);
       let isActive = doc?.is_active !== undefined ? doc.is_active : Boolean(apiKey);
 
       if (!isActive || !apiKey) return null;
@@ -86,7 +87,7 @@ export default class AiConfigDAO {
       return {
         provider,
         apiKey: apiKey.trim(),
-        model: model || (provider === "openai" ? "gpt-4o-mini" : "gemini-1.5-flash"),
+        model: resolveAiModel(provider, model),
       };
     } catch (err) {
       return null;
@@ -108,7 +109,7 @@ export default class AiConfigDAO {
         _id: "global_ai_config",
         provider: provider === "openai" ? "openai" : "gemini",
         api_key: encryptedKey,
-        model: model || (provider === "openai" ? "gpt-4o-mini" : "gemini-1.5-flash"),
+        model: resolveAiModel(provider, model),
         is_active: Boolean(is_active),
         updated_at: new Date(),
       };
@@ -141,7 +142,7 @@ export default class AiConfigDAO {
       if (!key) return { success: false, message: "Vui lòng nhập API Key" };
 
       if (provider === "gemini") {
-        const m = String(model || "gemini-1.5-flash").trim();
+        const m = resolveAiModel("gemini", model);
         if (!/^[a-zA-Z0-9._-]{1,64}$/.test(m)) {
           return { success: false, message: "Tên model Gemini không hợp lệ" };
         }
@@ -163,7 +164,7 @@ export default class AiConfigDAO {
         }
         return { success: true, message: `Kết nối thành công Google Gemini (${m})!` };
       } else {
-        const m = model || "gpt-4o-mini";
+        const m = resolveAiModel("openai", model);
         const res = await fetch("https://api.openai.com/v1/chat/completions", {
           method: "POST",
           headers: {
@@ -173,7 +174,7 @@ export default class AiConfigDAO {
           body: JSON.stringify({
             model: m,
             messages: [{ role: "user", content: "Hello, reply with OK" }],
-            max_tokens: 5,
+            max_completion_tokens: 200,
           }),
         });
 

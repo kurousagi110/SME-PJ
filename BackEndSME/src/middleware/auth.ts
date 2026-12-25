@@ -350,7 +350,7 @@ export function verifyAuditViewer(req, _res, next) {
 }
 
 const APPROVAL_PATH_PATTERN =
-  /\/(approvals|approve|reject|duyet|tu-choi|process|review|confirm)(\/|$)/i;
+  /\/(approvals|approve|reject|duyet|tu-choi|process|review|confirm|decide|award)(\/|$)/i;
 
 /**
  * enforceDepartmentAccess — Middleware cách ly dữ liệu giữa các phòng ban & phân quyền Giám đốc:

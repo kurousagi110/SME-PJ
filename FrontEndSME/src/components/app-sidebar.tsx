@@ -184,6 +184,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       ...(canSeeFinance
         ? [
             { title: "Báo Cáo Tài Chính (P&L)", url: "/financial-reports", icon: IconChartBar },
+            { title: "Sổ Cái Kế Toán (TT99)", url: "/ledger", icon: IconListDetails },
+            { title: "Hóa Đơn Điện Tử", url: "/e-invoices", icon: IconFileInvoice },
             { title: "Thuế VAT · TSCĐ · Ngân Sách", url: "/fixed-assets", icon: IconReportAnalytics },
             { title: "Sổ Quỹ & Công Nợ", url: "/cashbook", icon: IconReceipt2 },
           ]

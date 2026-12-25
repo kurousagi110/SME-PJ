@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   IconBuilding,
@@ -590,48 +591,15 @@ export default function SystemSettingsPage() {
             <CardHeader>
               <CardTitle className="text-base">Cổng Tích Hợp Đối Ngoại (HĐĐT · Vận Chuyển · Thanh Toán)</CardTitle>
               <CardDescription>
-                Cấu hình nhà cung cấp Hóa đơn điện tử (NĐ 123/TT 78), Hãng vận chuyển & Webhook gạch nợ tự động SePay/Casso.
+                Cấu hình hãng vận chuyển & Webhook gạch nợ tự động SePay/Casso.
                 Khóa bí mật API được giữ an toàn trong biến môi trường phía server.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <Label>Nhà cung cấp Hóa đơn điện tử</Label>
-                  <Select
-                    value={settings.integrations.einvoice_provider}
-                    onValueChange={(v) => updateSection("integrations", "einvoice_provider", v)}
-                  >
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="mock">Mô phỏng nội bộ (Mock Preview)</SelectItem>
-                      <SelectItem value="misa">MISA meInvoice</SelectItem>
-                      <SelectItem value="vnpt">VNPT Invoice</SelectItem>
-                      <SelectItem value="viettel">Viettel S-Invoice</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Chế độ HĐĐT</Label>
-                  <Select
-                    value={settings.integrations.einvoice_mode}
-                    onValueChange={(v) => updateSection("integrations", "einvoice_mode", v)}
-                  >
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="mock">Mock (Xem trước không gửi CQT)</SelectItem>
-                      <SelectItem value="live">Live (Yêu cầu EINVOICE_API_URL & TOKEN)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Ký hiệu mẫu hóa đơn</Label>
-                  <Input
-                    value={settings.integrations.einvoice_series}
-                    onChange={(e) => updateSection("integrations", "einvoice_series", e.target.value.toUpperCase())}
-                  />
-                </div>
-              </div>
+              <p className="text-sm">
+                Hóa đơn điện tử có màn hình riêng:{" "}
+                <Link href="/e-invoices" className="font-medium underline underline-offset-4">chọn nhà cung cấp và mẫu kết nối</Link>.
+              </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">

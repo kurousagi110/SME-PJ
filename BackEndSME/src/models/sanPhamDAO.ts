@@ -1,4 +1,5 @@
 // @ts-nocheck — Pending incremental strict-type hardening
+import { listIndexes } from "../config/indexes.js";
 import { ObjectId } from "mongodb";
 import logger from "../utils/logger.js";
 import { escapeRegex } from "../utils/escapeRegex.js";
@@ -34,7 +35,7 @@ function buildWeightsFromTextKey(keySpec = {}) {
 }
 
 async function ensureNormalIndex(col, keySpec, options = {}) {
-  const indexes = await col.indexes();
+  const indexes = await listIndexes(col);
   const existed = indexes.find((i) => sameKey(i.key, keySpec));
   if (existed) {
     const wantUnique = !!options.unique;
@@ -51,7 +52,7 @@ async function ensureNormalIndex(col, keySpec, options = {}) {
 
 async function ensureTextIndex(col, keySpec, options = {}) {
   const rebuild = String(process.env.REBUILD_TEXT_INDEX || "").toLowerCase() === "true";
-  const indexes = await col.indexes();
+  const indexes = await listIndexes(col);
 
   const desiredWeights = options.weights || buildWeightsFromTextKey(keySpec);
   const desiredDefaultLang = options.default_language || "none";

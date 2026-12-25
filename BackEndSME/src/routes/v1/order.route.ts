@@ -3,6 +3,9 @@
 // R3: Removed inline anonymous middleware that mutated req.body/req.query → named middleware functions
 // R4: POST /:id/status → PATCH | POST /:id/restore → PATCH
 
+import EInvoiceController from "../../controllers/eInvoiceController.js";
+import { validateBody } from "../../middleware/validate.js";
+import { issueInvoiceSchema } from "../../validators/einvoice.schema.js";
 import express from "express";
 import DonHangController from "../../controllers/donHangControllers.js";
 import {
@@ -79,7 +82,7 @@ router.post("/:id/chuyen-san-xuat",   verifyToken, DonHangController.chuyenSangS
 router.post("/:id/ban-giao-kho",      verifyToken, verifyApprover, DonHangController.banGiaoNhapKho);
 router.post("/:id/chuyen-van-chuyen", verifyToken, DonHangController.chuyenSangVanChuyen);
 router.post("/:id/comments",          verifyToken, DonHangController.themBinhLuan);
-router.post("/:id/e-invoice",         verifyToken, verifyApprover, DonHangController.issueEInvoice);
+router.post("/:id/e-invoice",         verifyToken, verifyApprover, validateBody(issueInvoiceSchema), EInvoiceController.issue);
 
 export default router;
 

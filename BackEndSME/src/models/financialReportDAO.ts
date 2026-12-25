@@ -6,6 +6,7 @@
 
 import { ObjectId } from "mongodb";
 import logger from "../utils/logger.js";
+import { getMilestoneRemaining, getPaidAmount } from "../utils/paymentMatching.js";
 import COGSService from "../services/cogsService.js";
 import { reconcileBankTransactions } from "../utils/bankReconcileEngine.js";
 
@@ -675,7 +676,7 @@ export default class FinancialReportDAO {
       for (const order of unpaidSales) {
         const orderDate = new Date(order.ngay_dat || order.created_at || now);
         const total = Number(order.tong_tien || 0);
-        const paid = Number(order.thanh_toan?.da_thanh_toan || 0);
+        const paid = getPaidAmount(order);
         const remaining = Math.max(0, total - paid);
         if (remaining <= 0) continue;
 
@@ -701,7 +702,7 @@ export default class FinancialReportDAO {
         const milestones = Array.isArray(contract.dot_thanh_toan) ? contract.dot_thanh_toan : [];
         milestones.forEach((m, idx) => {
           if (m.trang_thai !== "pending") return;
-          const amount = Number(m.so_tien || 0);
+          const amount = getMilestoneRemaining(m);
           if (amount <= 0) return;
 
           // Ưu tiên ngày hạn đợt thanh toán thực tế; nếu chưa có thì phân bổ theo hợp đồng
@@ -730,7 +731,7 @@ export default class FinancialReportDAO {
       for (const po of unpaidPurchases) {
         const poDate = new Date(po.ngay_dat || po.created_at || now);
         const total = Number(po.tong_tien || 0);
-        const paid = Number(po.thanh_toan?.da_thanh_toan || 0);
+        const paid = getPaidAmount(po);
         const remaining = Math.max(0, total - paid);
         if (remaining <= 0) continue;
 

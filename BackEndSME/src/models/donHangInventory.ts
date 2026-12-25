@@ -251,6 +251,7 @@ export async function applyInventoryOnCompleted(doc, { session } = {}) {
       }
     }
 
+    let materialCost = 0;
     for (const ln of spLines) {
       const qtyTP = Number(ln.so_luong);
       const sp = lookupSanPham(spMap, ln);
@@ -262,6 +263,7 @@ export async function applyInventoryOnCompleted(doc, { session } = {}) {
         if (need <= 0) continue;
 
         const nl = nlByMa.get(String(b.ma_nl).trim());
+        materialCost += need * Number(nl.gia_von || nl.gia_nhap || 0);
         const res = await state.nguyen_lieu_col.updateOne(
           { _id: nl._id, so_luong: { $gte: need } },
           { $inc: { so_luong: -need } },
@@ -283,6 +285,12 @@ export async function applyInventoryOnCompleted(doc, { session } = {}) {
         { session }
       );
     }
+    // Chốt giá trị nguyên liệu tại thời điểm xuất để hạch toán 621/152, không đổi khi giá nhập thay đổi sau này.
+    await state.don_hang.updateOne(
+      { _id: doc._id },
+      { $set: { gia_tri_nguyen_lieu: Math.round(materialCost) } },
+      { session }
+    );
     return;
   }
 }

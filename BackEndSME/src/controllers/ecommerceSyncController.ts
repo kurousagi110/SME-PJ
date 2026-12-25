@@ -15,7 +15,7 @@ export default class EcommerceSyncController {
     return sendSuccess(res, {
       ...data,
       adapters: {
-        einvoice: EInvoiceService.getAdapterStatus(),
+        einvoice: await EInvoiceService.getAdapterStatus(),
         logistics: LogisticsService.getAdapterStatus(),
       },
     }, "Lấy dữ liệu đồng bộ đa kênh TMĐT thành công");

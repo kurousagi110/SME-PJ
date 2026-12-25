@@ -5,6 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "test": "node --import tsx --test tests/*.test.js",
+    "test:integration": "node --import tsx --test --test-concurrency=1 tests/integration/*.test.js",
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
@@ -13,7 +14,7 @@
     "seed:clean": "tsx src/seed.ts --clean"
   },
   "engines": {
-    "node": ">=20 <23"
+    "node": ">=22"
   },
   "author": "",
   "license": "ISC",
@@ -28,14 +29,13 @@
     "express-rate-limit": "^8.3.2",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mongodb": "^6.20.0",
-    "mongoose": "^8.16.4",
+    "mongodb": "^7.10.1",
     "node-cache": "^5.1.2",
-    "nodemon": "^3.1.10",
     "socket.io": "^4.8.3",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1",
-    "winston": "^3.19.0"
+    "winston": "^3.19.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",

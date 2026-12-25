@@ -22,6 +22,7 @@
  *   node seed.js --clean   # Xóa sạch toàn bộ và nạp mới dữ liệu chuẩn chỉ (hoặc node seed.js --force)
  */
 
+import { DEFAULT_GEMINI_MODEL } from "./config/aiModels.js";
 import { MongoClient, ObjectId } from "mongodb";
 import bcrypt from "bcrypt";
 import dotenv from "dotenv";
@@ -65,7 +66,7 @@ function genPhieuCode(prefix = "PT", year = 2026, month = 3, day = 15) {
 /* ─────────────────────────────────────────────
    1. Phòng ban & Chức vụ (phongban_chucvu)
 ───────────────────────────────────────────── */
-function buildPhongBanDocs() {
+export function buildPhongBanDocs() {
   const active = "active";
   const t = now();
   const permsOf = (code) => [...(ROLE_DEFINITIONS[code]?.permissions || [])];
@@ -147,7 +148,7 @@ function buildPhongBanDocs() {
 /* ─────────────────────────────────────────────
    2. Tài khoản nhân sự (users)
 ───────────────────────────────────────────── */
-function buildUserDocs(hashedPw) {
+export function buildUserDocs(hashedPw) {
   const t = now();
   const permsOf = (code) => [...(ROLE_DEFINITIONS[code]?.permissions || [])];
   return [
@@ -537,10 +538,24 @@ export async function seedIfEmpty(client, forceClean = false) {
   const dbName = process.env.SME_DB_NAME || "SME_db_mongo";
   const db = client.db(dbName);
 
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Từ chối nạp dữ liệu mẫu khi NODE_ENV=production");
+  }
+
   const userCount = await db.collection("users").countDocuments();
   if (userCount > 0 && !forceClean) {
     console.log(`⏭️   Seed skipped — database already has ${userCount} users. (Use --clean to force reseed)`);
     return;
+  }
+
+  // `users` trống chưa chắc database trống. Không được xóa dữ liệu nghiệp vụ nếu không có --clean.
+  if (!forceClean) {
+    for (const name of ["don_hang", "so_quy", "doi_tac", "san_pham", "nguyen_lieu", "luong"]) {
+      if ((await db.collection(name).countDocuments({}, { limit: 1 })) > 0) {
+        console.warn(`⚠️   Seed skipped — [users] trống nhưng [${name}] đang có dữ liệu.`);
+        return;
+      }
+    }
   }
 
   console.log(`\n🌱  ${forceClean ? "CLEAN & RESEED" : "SEEDING"} Database: [${dbName}]...`);
@@ -1003,7 +1018,7 @@ export async function seedIfEmpty(client, forceClean = false) {
       _id: "global_ai_config",
       api_key: "",
       is_active: false,
-      model: "gemini-1.5-flash",
+      model: DEFAULT_GEMINI_MODEL,
       provider: "gemini",
       updated_at: t,
     });

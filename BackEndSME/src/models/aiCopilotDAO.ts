@@ -1,5 +1,7 @@
 // @ts-nocheck — Pending incremental strict-type hardening
+import { resolveAiModel } from "../config/aiModels.js";
 import logger from "../utils/logger.js";
+import { getPaidAmount } from "../utils/paymentMatching.js";
 import { EcommercePolicyDAO, DEFAULT_ECOMMERCE_POLICIES } from "./ecommercePolicyDAO.js";
 import AiConfigDAO from "./aiConfigDAO.js";
 import FinancialReportDAO from "./financialReportDAO.js";
@@ -137,7 +139,7 @@ export default class AiCopilotDAO {
           .toArray();
 
         const totalDebt = unpaidOrders.reduce(
-          (sum, o) => sum + Math.max(0, Number(o.tong_tien || 0) - Number(o.thanh_toan?.da_thanh_toan || 0)),
+          (sum, o) => sum + Math.max(0, Number(o.tong_tien || 0) - getPaidAmount(o)),
           0
         );
         return { partners, unpaidOrdersCount: unpaidOrders.length, totalDebt, sampleOrders: unpaidOrders.slice(0, 5) };
@@ -209,7 +211,7 @@ export default class AiCopilotDAO {
 
   /* ─── LLM Calling Helpers (Multi-turn + Native Tool Calling) ─── */
   static async callGemini(apiKey, model, systemPrompt, userQuery, { history = [], allowedTools = [], user = {} } = {}) {
-    const m = model || "gemini-1.5-flash";
+    const m = resolveAiModel("gemini", model);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     const contents = [
@@ -288,7 +290,7 @@ export default class AiCopilotDAO {
   }
 
   static async callOpenAI(apiKey, model, systemPrompt, userQuery, { history = [], allowedTools = [], user = {} } = {}) {
-    const m = model || "gpt-4o-mini";
+    const m = resolveAiModel("openai", model);
     const messages = [
       { role: "system", content: systemPrompt },
       ...history.map((h) => ({ role: h.role, content: h.content })),
@@ -321,8 +323,7 @@ export default class AiCopilotDAO {
           model: m,
           messages,
           ...(toolsPayload ? { tools: toolsPayload, tool_choice: "auto" } : {}),
-          temperature: 0.6,
-          max_tokens: 2000,
+          max_completion_tokens: 2000,
         }),
       });
 
@@ -388,7 +389,7 @@ export default class AiCopilotDAO {
                   $project: {
                     tong_tien: { $ifNull: ["$tong_tien", 0] },
                     da_thanh_toan: {
-                      $ifNull: ["$thanh_toan.da_thanh_toan", { $ifNull: ["$da_thanh_toan", 0] }],
+                      $max: ["$thanh_toan.da_thanh_toan", "$thanh_toan.amount", "$da_thanh_toan", 0],
                     },
                     orderDate: { $ifNull: ["$ngay_dat", { $ifNull: ["$created_at", "$createAt"] }] },
                   },
@@ -588,7 +589,7 @@ ${context}
       const data = await this.executeToolCall("lookup_order", { keyword: codeMatch[0] }, user, allowedTools);
       if (data?.orders?.length > 0) {
         const ord = data.orders[0];
-        const remaining = Math.max(0, Number(ord.tong_tien || 0) - Number(ord.thanh_toan?.da_thanh_toan || 0));
+        const remaining = Math.max(0, Number(ord.tong_tien || 0) - getPaidAmount(ord));
         return {
           answer:
             `### 🧾 Thông Tin Chứng Từ **${ord.ma_dh}**\n\n` +
@@ -909,7 +910,7 @@ ${context}
     let totalCustomerDebt = 0;
     const customerDebts = [];
     orders.forEach((o) => {
-      const debt = (Number(o.tong_tien) || 0) - (Number(o.da_thanh_toan) || 0);
+      const debt = (Number(o.tong_tien) || 0) - getPaidAmount(o);
       if (debt > 0) {
         totalCustomerDebt += debt;
         customerDebts.push({
@@ -1176,7 +1177,7 @@ ${context}
       if (config && config.apiKey && config.provider === "gemini") {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-            config.model || "gemini-1.5-flash"
+            resolveAiModel("gemini", config.model)
           )}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
           const resp = await fetch(url, {
             method: "POST",
@@ -1211,7 +1212,7 @@ ${context}
               Authorization: `Bearer ${config.apiKey}`,
             },
             body: JSON.stringify({
-              model: config.model || "gpt-4o-mini",
+              model: resolveAiModel("openai", config.model),
               response_format: { type: "json_object" },
               messages: [
                 {
@@ -1222,7 +1223,7 @@ ${context}
                   ],
                 },
               ],
-              max_tokens: 1500,
+              max_completion_tokens: 1500,
             }),
           });
           if (resp.ok) {

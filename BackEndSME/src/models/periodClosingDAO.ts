@@ -72,6 +72,7 @@ export default class PeriodClosingDAO {
   static async closePeriod({ ky, tu_ngay, den_ngay, ghi_chu = "", user = {} }) {
     try {
       const from = new Date(tu_ngay);
+      from.setHours(0, 0, 0, 0);
       const to = new Date(den_ngay);
       to.setHours(23, 59, 59, 999);
 

@@ -9,12 +9,12 @@
 import express from "express";
 import cors from "cors";
 import compression from "compression";
-import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import mongoSanitize from "express-mongo-sanitize";
 import { swaggerUi, swaggerSpec } from "./swagger.js";
 import errorHandler from "./middleware/errorHandler.js";
 import requestLogger from "./middleware/requestLogger.js";
+import { globalLimiter, loginLimiter, refreshLimiter } from "./middleware/rateLimiters.js";
 import logger from "./utils/logger.js";
 import v1Router from "./routes/v1/index.js";
 
@@ -57,28 +57,10 @@ app.use(cors({
 /* ─── Phase 3: Compression (gzip) ─── */
 app.use(compression());
 
-/* ─── Phase 3: Global rate limiter ─── */
-const globalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: Number(process.env.RATE_LIMIT_MAX) || 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, message: "Quá nhiều yêu cầu, vui lòng thử lại sau." },
-});
-
-/* Stricter limiter for auth endpoints */
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: Number(process.env.RATE_LIMIT_AUTH_MAX) || 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, message: "Quá nhiều lần đăng nhập, vui lòng thử lại sau." },
-});
-
-app.use("/api/v1/users/login/2fa", authLimiter);
-app.use("/api/v1/users/login",     authLimiter);
-app.use("/api/v1/users/register",  authLimiter);
-app.use("/api/v1/users/refresh",   authLimiter);
+/* ─── Rate limiting ─── */
+app.use("/api/v1/users/login",    loginLimiter); // gồm cả /login/2fa
+app.use("/api/v1/users/register", loginLimiter);
+app.use("/api/v1/users/refresh",  refreshLimiter);
 app.use(globalLimiter);
 
 /* ─── Body parser ───

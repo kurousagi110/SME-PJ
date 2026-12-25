@@ -66,10 +66,12 @@ import {
   closePeriodAction,
   reopenPeriodAction,
 } from "@/app/actions/cashbook";
+import { UnmatchedPaymentsTab } from "./unmatched-payments-tab";
 import { exportToCSV, printCashReceipt } from "@/lib/export";
 
 const HANG_MUC_LABELS: Record<string, string> = {
   thu_ban_hang: "Thu tiền bán hàng",
+  thu_tien_ban_hang: "Thu tiền bán hàng",
   thu_no_khach: "Thu nợ khách hàng",
   thu_khac: "Thu khác",
   chi_mua_hang: "Chi mua nguyên vật liệu",
@@ -487,6 +489,9 @@ export default function CashbookPage() {
           <TabsTrigger value="ky-ke-toan" className="font-semibold">
             Khóa Sổ Kỳ Kế Toán ({periods.length})
           </TabsTrigger>
+          <TabsTrigger value="doi-soat" className="font-semibold">
+            Đối Soát Chuyển Khoản
+          </TabsTrigger>
         </TabsList>
 
         {/* TAB 1: SỔ QUỸ THU - CHI */}
@@ -883,6 +888,11 @@ export default function CashbookPage() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* TAB 5: ĐỐI SOÁT CHUYỂN KHOẢN CHƯA KHỚP */}
+        <TabsContent value="doi-soat">
+          <UnmatchedPaymentsTab onAssigned={loadAllData} />
         </TabsContent>
 
         {/* TAB 4: KHÓA SỔ KỲ KẾ TOÁN & P&L */}

@@ -1,10 +1,12 @@
 // Refactored: 2026-04-02 | Issues fixed: C3, R5, W3 | Phase 1 – Foundation
 
+import type { NextFunction, Request, Response } from "express";
+import type { ZodType } from "zod";
 import ApiError from "../utils/ApiError.js";
 
 /**
  * validate.js – lightweight request validation middleware factory.
- * No external dependency (no Joi/Zod) – uses manual checks + ApiError.
+ * `validateBody` dùng Zod cho endpoint cần kiểm tra kiểu; `requireBody` chỉ kiểm tra thiếu trường.
  *
  * Usage in routes:
  *   router.post("/", validate.body(["ma_sp", "ten_sp"]), Controller.create);
@@ -21,6 +23,22 @@ export function requireBody(...fields) {
     if (missing.length) {
       return next(ApiError.badRequest(`Thiếu trường bắt buộc: ${missing.join(", ")}`, "VALIDATION_ERROR"));
     }
+    next();
+  };
+}
+
+/**
+ * Kiểm tra req.body bằng Zod schema và thay bằng dữ liệu đã chuẩn hóa.
+ */
+export function validateBody<TSchema extends ZodType>(schema: TSchema) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const result = schema.safeParse(req.body);
+    if (!result.success) {
+      const issues = result.error.issues.map((i) => ({ field: i.path.join("."), message: i.message }));
+      const summary = issues.map((i) => (i.field ? `${i.field}: ${i.message}` : i.message)).join("; ");
+      return next(ApiError.badRequest(`Dữ liệu không hợp lệ — ${summary}`, "VALIDATION_ERROR", issues));
+    }
+    req.body = result.data;
     next();
   };
 }

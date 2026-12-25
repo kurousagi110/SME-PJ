@@ -2,7 +2,12 @@
 // Mounted at /api/v1 in server.ts.
 
 import { Router } from "express";
-import { enforceDepartmentAccess } from "../../middleware/auth.js";
+import {
+  enforceDepartmentAccess,
+  verifyApprovalHubAccess,
+  verifyToken,
+} from "../../middleware/auth.js";
+import VanChuyenController from "../../controllers/vanChuyenController.js";
 import { activityAuditAndNotify } from "../../middleware/activityMonitor.js";
 
 import healthRoute             from "./health.route.js";
@@ -43,6 +48,8 @@ import hrRequestRoute          from "./hr-request.route.js";
 import warehouseRoute          from "./warehouse.route.js";
 import crmPipelineRoute        from "./crm-pipeline.route.js";
 import procurementRoute        from "./procurement.route.js";
+import einvoiceRoute           from "./einvoice.route.js";
+import ledgerRoute             from "./ledger.route.js";
 import accountingExpRoute      from "./accounting-expansion.route.js";
 import ecommerceSyncRoute      from "./ecommerce-sync.route.js";
 
@@ -64,7 +71,7 @@ const CATALOG_SCOPE    = enforceDepartmentAccess(["sales.view", "warehouse.view"
 const PLANNING_SCOPE   = enforceDepartmentAccess(["sales.view", "warehouse.view", "production.view", "purchase.manage"]);
 const ORDERS_SCOPE     = enforceDepartmentAccess(["sales.view", "sales.create", "sales.approve", "warehouse.view", "production.view", "finance.view"]);
 const FINANCE_ONLY     = enforceDepartmentAccess(["finance.view", "cashbook.create", "cashbook.close_period", "finance.manage"]);
-const APPROVALS_SCOPE  = enforceDepartmentAccess(["approvals.view", "warehouse.approve", "sales.approve", "payroll.manage"]);
+const APPROVALS_SCOPE  = [verifyToken, verifyApprovalHubAccess] as const;
 const IMPORT_SCOPE     = enforceDepartmentAccess(["warehouse.approve", "purchase.manage", "sales.approve", "hr.manage"]);
 
 /* ─── 1. Public & Self-Service Endpoints (Kiểm soát chi tiết bên trong từng route) ─── */
@@ -81,6 +88,10 @@ v1Router.use("/payroll",            payrollRoute);           // Chấm công/lư
 v1Router.use("/settings",           settingsRoute);          // GET company info, PUT Admin only
 v1Router.use("/payments",           paymentRoute);           // VietQR & Webhook (auth per-route)
 v1Router.use("/bot",                botRoute);               // Bot webhook & Admin config
+
+/* Webhook hãng vận chuyển: gọi từ server GHN/GHTK/VTP nên không có JWT. Phải khai báo TRƯỚC
+ * lớp SALES_OR_WH; controller tự xác thực bằng SHIPPING_WEBHOOK_SECRET (fail-closed). */
+v1Router.post(["/shipping/webhook", "/van-chuyen/webhook"], VanChuyenController.handleCarrierWebhook);
 
 /* ─── 2. Phòng Kinh Doanh & Bán Hàng ─── */
 v1Router.use("/crm-pipeline",       SALES_ONLY,       crmPipelineRoute);
@@ -111,10 +122,12 @@ v1Router.use("/import",             IMPORT_SCOPE,     importRoute);
 /* ─── 4. Phòng Tài Chính & Kế Toán ─── */
 v1Router.use("/cashbook",           FINANCE_ONLY,     cashbookRoute);
 v1Router.use("/financial",          FINANCE_ONLY,     financialRoute);
+v1Router.use("/einvoices",          FINANCE_ONLY,     einvoiceRoute);
+v1Router.use("/ledger",             FINANCE_ONLY,     ledgerRoute);
 v1Router.use("/accounting",         FINANCE_ONLY,     accountingExpRoute);
 
 /* ─── 5. Phê Duyệt & Giám Sát Hệ Thống ─── */
-v1Router.use("/approvals",          APPROVALS_SCOPE,  approvalRoute);
+v1Router.use("/approvals",          ...APPROVALS_SCOPE, approvalRoute);
 v1Router.use("/audit-log",          auditLogRoute);          // Admin + Director (verifyAuditViewer)
 
 /* ─── 6. Backward-Compatible Vietnamese Aliases (Áp dụng cùng bộ bảo vệ cách ly) ─── */

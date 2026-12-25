@@ -5,8 +5,7 @@ import { requireBody } from "../../middleware/validate.js";
 
 const router = express.Router();
 
-// Webhook công khai từ hãng vận chuyển (GHN / GHTK / Viettel Post) — bảo vệ fail-closed bằng SHIPPING_WEBHOOK_SECRET
-router.post("/webhook", VanChuyenController.handleCarrierWebhook);
+// Webhook công khai của hãng vận chuyển được khai báo trong routes/v1/index.ts (trước lớp phân quyền phòng ban).
 
 router.use(verifyToken);
 

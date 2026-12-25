@@ -24,25 +24,38 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: "npm"
           cache-dependency-path: BackEndSME/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify JavaScript syntax
-        run: |
-          echo "Checking syntax across key backend entry points..."
-          node --check index.js
-          node --check server.js
-          node --check seed.js
+      - name: Typecheck
+        run: npm run typecheck
 
-      - name: Run Backend Tests (if present)
-        run: npm test --if-present
+      - name: Build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Start MongoDB replica set
+        run: |
+          docker run -d --name ci-mongo -p 27017:27017 mongo:7 --replSet rs0
+          for i in $(seq 1 30); do
+            docker exec ci-mongo mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' && break
+            sleep 1
+          done
+          docker exec ci-mongo mongosh --quiet --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })'
+
+      - name: Integration tests
+        run: npm run test:integration
+        env:
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
 
   # ─── 2. Frontend Build Verification (Next.js) ───
   frontend-ci:
@@ -56,10 +69,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: "npm"
           cache-dependency-path: FrontEndSME/package-lock.json
 

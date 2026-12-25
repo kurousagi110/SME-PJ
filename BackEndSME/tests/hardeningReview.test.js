@@ -70,7 +70,7 @@ test("Hardening - exportToCSV in fixed-assets passes (filename, columns, data), 
   );
   assert.match(fixedAssetsSrc, /exportToCSV\(`BangKe_VAT_.*`,\s*columns,\s*rows\)/);
 
-  const middlewareSrc = fs.readFileSync(path.join(ROOT, "FrontEndSME/src/middleware.ts"), "utf8");
+  const middlewareSrc = fs.readFileSync(path.join(ROOT, "FrontEndSME/src/proxy.ts"), "utf8");
   assert.match(middlewareSrc, /if \(isAuthed && pathname === "\/login"\)/);
 
   const ledgerSrc = fs.readFileSync(path.join(ROOT, "BackEndSME/src/models/stockLedgerDAO.ts"), "utf8");

@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 1: builder — biên dịch TypeScript (src/ -> dist/)
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
@@ -13,10 +13,10 @@ RUN npm run build
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2: production
-# Base: node:20-alpine (slim, security-patched, ~50 MB)
-# Aligned with FrontEndSME (node:20-alpine) and engines>=20 in package.json.
+# Base: node:24-alpine (slim, security-patched, ~50 MB)
+# Aligned with FrontEndSME (node:24-alpine) and engines>=22 in package.json.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:20-alpine
+FROM node:24-alpine
 
 # Install dumb-init for proper signal handling (PID 1 problem)
 RUN apk add --no-cache dumb-init

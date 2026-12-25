@@ -9,7 +9,7 @@ import HrRequestDAO from "../models/hrRequestDAO.js";
 import ProcurementDAO from "../models/procurementDAO.js";
 import { notifyDepartment, notifyUser } from "../utils/socketManager.js";
 import ApiError from "../utils/ApiError.js";
-import { isAdminUser } from "../middleware/auth.js";
+import { isAdminUser, isDirectorUser } from "../middleware/auth.js";
 import { inferRoleCode, hasPermission } from "../utils/permissions.js";
 
 export default class ApprovalController {
@@ -113,6 +113,7 @@ export default class ApprovalController {
 
   /* POST /api/v1/approvals/action — Xử lý phê duyệt hoặc từ chối chứng từ */
   static processApproval = asyncHandler(async (req, res) => {
+    const db = getDB();
     const user = req.user;
     const { loai, id, hanh_dong, ghi_chu = "" } = req.body;
 
@@ -121,7 +122,7 @@ export default class ApprovalController {
     }
 
     const isApprove = hanh_dong === "approve";
-    const isDirectorOrAdmin = isAdminUser(user);
+    const isDirectorOrAdmin = isAdminUser(user) || isDirectorUser(user);
 
     const assertNotSelfApproval = (doc, label) => {
       if (!isApprove || isDirectorOrAdmin || !doc) return;
@@ -273,7 +274,6 @@ export default class ApprovalController {
         throw ApiError.forbidden("Bạn không có quyền phê duyệt phiếu đổi trả hàng");
       }
 
-      const db = getDB();
       if (isApprove) {
         const rmaDoc = await db.collection("doi_tra_hang").findOne({ ma_rma: String(id) });
         assertNotSelfApproval(rmaDoc, "phiếu đổi trả hàng");
@@ -323,7 +323,7 @@ export default class ApprovalController {
       const isHrApprover =
         isDirectorOrAdmin ||
         roleCode === "hr_manager" ||
-        hasPermission(user, ["hr.manage", "approvals.view"]);
+        hasPermission(user, "hr.manage");
       if (!isHrApprover) {
         throw ApiError.forbidden("Bạn không có quyền phê duyệt đơn từ nhân sự");
       }

@@ -59,6 +59,7 @@ export default class SoQuyDAO {
     ngay_ghi_nhan,
     ghi_chu = "",
     user = {},
+    session = undefined,
   }) {
     try {
       const isThu = loai_phieu === LOAI_PHIEU.THU;
@@ -106,7 +107,7 @@ export default class SoQuyDAO {
         updated_at: now,
       };
 
-      const result = await soQuyCol.insertOne(doc);
+      const result = await soQuyCol.insertOne(doc, { session });
       invalidateReportCaches([
         REPORT_CACHE_PREFIXES.DASHBOARD,
         REPORT_CACHE_PREFIXES.FINANCIAL,
@@ -114,6 +115,8 @@ export default class SoQuyDAO {
       ]);
       return { ok: true, insertedId: result.insertedId, doc };
     } catch (e) {
+      // Trong transaction phải ném nguyên lỗi để driver nhận biết TransientTransactionError và thử lại.
+      if (session) throw e;
       logger.error("SoQuyDAO.taoPhieu error", { error: e.message });
       return { error: e };
     }

@@ -1,4 +1,5 @@
 // @ts-nocheck — Pending incremental strict-type hardening
+import { summarizePayrollForLedger } from "../utils/ledgerRules.js";
 import { ObjectId } from "mongodb";
 import logger from "../utils/logger.js";
 import { sanitizeNumber } from "../utils/number.js";
@@ -578,6 +579,7 @@ export default class LuongDAO {
             nam: namNum,
             tong_nhan_su: items.length,
             tong_thuc_linh: tongThucLinh,
+            hach_toan: summarizePayrollForLedger(items),
             ma_phieu_chi: ma_phieu,
             phuong_thuc,
             da_chi_tra: true,

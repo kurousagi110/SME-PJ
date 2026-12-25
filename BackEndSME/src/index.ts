@@ -49,12 +49,14 @@ import HrRequestDAO          from "./models/hrRequestDAO.js";
 import WarehouseDAO          from "./models/warehouseDAO.js";
 import CrmPipelineDAO        from "./models/crmPipelineDAO.js";
 import ProcurementDAO        from "./models/procurementDAO.js";
+import EInvoiceDAO           from "./models/eInvoiceDAO.js";
+import LedgerDAO             from "./models/ledgerDAO.js";
 import FixedAssetDAO         from "./models/fixedAssetDAO.js";
 import EcommerceSyncDAO      from "./models/ecommerceSyncDAO.js";
 
 import { injectAuthDB } from "./middleware/auth.js";
 import { setDB } from "./config/database.js";
-import { seedIfEmpty } from "./seed.js";
+import { prepareInitialData } from "./bootstrap.js";
 
 async function main() {
   // M4: use SME_DB_URI / SME_DB_NAME (matching .env)
@@ -143,6 +145,8 @@ async function main() {
       CrmPipelineDAO.injectDB(client),
       ProcurementDAO.injectDB(client),
       FixedAssetDAO.injectDB(client),
+      EInvoiceDAO.injectDB(client),
+      LedgerDAO.injectDB(client),
       EcommerceSyncDAO.injectDB(client),
     ]);
 
@@ -150,9 +154,9 @@ async function main() {
     logger.info("All DAOs initialised");
 
     try {
-      await seedIfEmpty(client);
+      await prepareInitialData(client);
     } catch (seedErr) {
-      logger.warn("Auto-seed warning (non-fatal)", { error: seedErr.message });
+      logger.warn("Initial data warning (non-fatal)", { error: seedErr.message });
     }
 
     initSocket(httpServer);

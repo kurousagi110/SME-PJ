@@ -2,6 +2,10 @@
 import { ObjectId } from "mongodb";
 import logger from "../utils/logger.js";
 import SoQuyDAO from "./soQuyDAO.js";
+import ApiError from "../utils/ApiError.js";
+import { getClient } from "../config/database.js";
+import { runInTransaction } from "../utils/transaction.js";
+import { getMilestoneRemaining } from "../utils/paymentMatching.js";
 import { escapeSafeRegexPattern } from "../utils/securityHelpers.js";
 import { invalidateReportCaches, REPORT_CACHE_PREFIXES } from "../utils/cache.js";
 
@@ -84,61 +88,63 @@ export class ContractDAO {
    * Tạo Phiếu Thu tiền cho đợt thanh toán của Hợp đồng
    */
   static async createMilestoneReceipt(contractId, milestoneIndex, paymentMethod = "chuyen_khoan", createdBy = null) {
-    const contract = await this.getById(contractId);
-    if (!contract) throw new Error("Không tìm thấy hợp đồng");
+    if (!ObjectId.isValid(contractId)) throw ApiError.notFound("Không tìm thấy hợp đồng");
 
-    const milestone = contract.dot_thanh_toan?.[milestoneIndex];
-    if (!milestone) throw new Error("Không tìm thấy đợt thanh toán");
+    return runInTransaction(getClient(), async (session) => {
+      const contract = await contractsCol.findOne({ _id: new ObjectId(contractId) }, { session });
+      if (!contract) throw ApiError.notFound("Không tìm thấy hợp đồng");
 
-    if (milestone.trang_thai === "paid") {
-      return { ok: true, message: "Đợt thanh toán này đã được ghi nhận trước đó" };
-    }
-
-    // Tạo phiếu thu trong sổ quỹ
-    const receiptResult = await SoQuyDAO.taoPhieu({
-      loai_phieu: "thu",
-      hang_muc: "thu_tien_ban_hang",
-      so_tien: milestone.so_tien,
-      phuong_thuc: paymentMethod === "tien_mat" ? "tien_mat" : "chuyen_khoan",
-      doi_tuong: {
-        loai: "khach_hang",
-        ten: contract.partner_name,
-      },
-      ma_chung_tu: contract.ma_hop_dong,
-      ghi_chu: `Thu tiền ${milestone.ten_dot} - HĐ ${contract.ma_hop_dong}`,
-      user: createdBy || {},
-    });
-
-    const maPhieuThu = receiptResult?.doc?.ma_phieu || `PT-${Date.now()}`;
-
-    // Cập nhật trạng thái đợt thanh toán
-    contract.dot_thanh_toan[milestoneIndex].trang_thai = "paid";
-    contract.dot_thanh_toan[milestoneIndex].paid_at = new Date();
-    contract.dot_thanh_toan[milestoneIndex].ma_phieu_thu = maPhieuThu;
-
-    // Nếu tất cả các đợt đã thanh toán -> hoàn thành HĐ
-    const allPaid = contract.dot_thanh_toan.every((d) => d.trang_thai === "paid");
-    const newStatus = allPaid ? "completed" : contract.trang_thai;
-
-    await contractsCol.updateOne(
-      { _id: contract._id },
-      {
-        $set: {
-          dot_thanh_toan: contract.dot_thanh_toan,
-          trang_thai: newStatus,
-          updated_at: new Date(),
-        },
+      const milestone = contract.dot_thanh_toan?.[milestoneIndex];
+      if (!milestone) throw ApiError.notFound("Không tìm thấy đợt thanh toán");
+      if (milestone.trang_thai === "paid") {
+        return { ok: true, message: "Đợt thanh toán này đã được ghi nhận trước đó" };
       }
-    );
 
-    return {
-      ok: true,
-      contractId: contract._id,
-      milestoneIndex,
-      ma_phieu_thu: receiptResult.ma_phieu,
-      so_tien: milestone.so_tien,
-      allPaid,
-    };
+      // Chỉ thu phần còn thiếu: đợt này có thể đã nhận một phần qua chuyển khoản.
+      const remaining = getMilestoneRemaining(milestone);
+      const receiptResult = await SoQuyDAO.taoPhieu({
+        loai_phieu: "thu",
+        hang_muc: "thu_tien_ban_hang",
+        so_tien: remaining,
+        phuong_thuc: paymentMethod === "tien_mat" ? "tien_mat" : "chuyen_khoan",
+        doi_tuong: { loai: "khach_hang", ten: contract.partner_name },
+        ma_chung_tu: contract.ma_hop_dong,
+        ghi_chu: `Thu tiền ${milestone.ten_dot} - HĐ ${contract.ma_hop_dong}`,
+        user: createdBy || {},
+        session,
+      });
+      if (receiptResult.error) {
+        throw ApiError.badRequest(receiptResult.error.message, "RECEIPT_REJECTED");
+      }
+
+      const ma_phieu_thu = receiptResult.doc.ma_phieu;
+      const milestones = contract.dot_thanh_toan.map((item, index) =>
+        index === milestoneIndex
+          ? {
+              ...item,
+              so_tien_da_thu: Number(item.so_tien_da_thu || 0) + remaining,
+              trang_thai: "paid",
+              paid_at: new Date(),
+              ma_phieu_thu,
+            }
+          : item
+      );
+      const allPaid = milestones.every((d) => d.trang_thai === "paid");
+
+      await contractsCol.updateOne(
+        { _id: contract._id },
+        {
+          $set: {
+            dot_thanh_toan: milestones,
+            trang_thai: allPaid ? "completed" : contract.trang_thai,
+            updated_at: new Date(),
+          },
+        },
+        { session }
+      );
+
+      return { ok: true, contractId: contract._id, milestoneIndex, ma_phieu_thu, so_tien: remaining, allPaid };
+    });
   }
 }
 

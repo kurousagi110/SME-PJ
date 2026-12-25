@@ -7,6 +7,18 @@ import type {
 } from "mongodb";
 import logger from "../utils/logger.js";
 
+const NAMESPACE_NOT_FOUND = 26;
+
+/** Liệt kê index; collection chưa tồn tại (database mới) được coi là chưa có index nào. */
+export async function listIndexes(col: Collection<Document>): Promise<IndexDescriptionInfo[]> {
+  try {
+    return await col.indexes();
+  } catch (err: unknown) {
+    if ((err as { code?: number }).code === NAMESPACE_NOT_FOUND) return [];
+    throw err;
+  }
+}
+
 /**
  * Tạo index thường nếu chưa tồn tại (idempotent khi khởi động).
  */
@@ -16,7 +28,7 @@ export async function ensureNormalIndex(
   options: CreateIndexesOptions = {}
 ): Promise<void> {
   const tag = options.name || col.collectionName;
-  const indexes = await col.indexes();
+  const indexes = await listIndexes(col);
   const existed = indexes.find((i) => _sameKey(i.key, keySpec));
   if (existed) {
     const wantUnique = Boolean(options.unique);
@@ -41,7 +53,7 @@ export async function ensureTextIndex(
 ): Promise<void> {
   const tag = options.name || col.collectionName;
   const rebuild = String(process.env.REBUILD_TEXT_INDEX || "").toLowerCase() === "true";
-  const indexes = await col.indexes();
+  const indexes = await listIndexes(col);
 
   const desiredWeights = options.weights || _weightsFromKeySpec(keySpec);
   const desiredLang = options.default_language || "none";

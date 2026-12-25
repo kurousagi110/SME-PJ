@@ -1,6 +1,7 @@
 "use server";
 
 import { http } from "@/lib/http";
+import { clientIpHeader } from "@/lib/client-ip";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -197,7 +198,7 @@ export async function refreshTokenAction() {
 
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(await clientIpHeader()) },
       body: JSON.stringify({ refreshToken }),
       cache: "no-store",
     });

@@ -5,6 +5,8 @@
  */
 
 import logger from "./logger.js";
+import { claimJobRun, ensureJobLockIndexes } from "./jobLock.js";
+import { getPaidAmount } from "./paymentMatching.js";
 import { getDB } from "../config/database.js";
 import { BotNotifierService } from "../services/botNotifierService.js";
 import { shouldDailyJobRunNow } from "./automationConfig.js";
@@ -165,7 +167,7 @@ export async function runAutomationJob(jobKey, trigger = "manual") {
           .find({
             loai_don: "sale",
             trang_thai: { $nin: ["draft", "cancelled", "deleted"] },
-            "thanh_toan.status": { $in: ["unpaid", "partial"] },
+            "thanh_toan.status": { $in: ["unpaid", "partial", "partially_paid"] },
           })
           .project({
             ma_dh: 1,
@@ -206,7 +208,7 @@ export async function runAutomationJob(jobKey, trigger = "manual") {
 
       // Lọc đơn bán quá hạn thanh toán theo kỳ hạn thực tế của từng khách hàng
       const overdueOrders = unpaidOrders.filter((o) => {
-        const remaining = Math.max(0, Number(o.tong_tien || 0) - Number(o.thanh_toan?.da_thanh_toan || 0));
+        const remaining = Math.max(0, Number(o.tong_tien || 0) - getPaidAmount(o));
         if (remaining <= 0) return false;
         const orderDate = new Date(o.ngay_dat || o.created_at || now);
         const termDays =
@@ -483,6 +485,7 @@ async function schedulerTick() {
       if (!j?.enabled) continue;
       if (shouldDailyJobRunNow(j.time, now, lastRunDateMap.get(dailyKey))) {
         lastRunDateMap.set(dailyKey, curDateKey);
+        if (!(await claimJobRun(dailyKey, curDateKey))) continue;
         await runAutomationJob(dailyKey, "cron");
       }
     }
@@ -495,6 +498,8 @@ async function schedulerTick() {
       const prevMs = lastIntervalRunMap.get(intKey) || 0;
       if (now.getTime() - prevMs >= intervalMs) {
         lastIntervalRunMap.set(intKey, now.getTime());
+        const slot = String(Math.floor(now.getTime() / intervalMs));
+        if (!(await claimJobRun(intKey, `${intervalMs}:${slot}`))) continue;
         await runAutomationJob(intKey, "cron");
       }
     }
@@ -505,6 +510,7 @@ async function schedulerTick() {
 
 export function startCronScheduler() {
   if (tickTimer) return;
+  ensureJobLockIndexes().catch((err) => logger.warn("[CronScheduler] job_runs index failed", { error: err.message }));
   // Kiểm tra mỗi 60 giây
   tickTimer = setInterval(schedulerTick, 60_000);
   if (typeof tickTimer.unref === "function") tickTimer.unref();

@@ -236,6 +236,20 @@ export const ROUTE_CATALOG: RouteMeta[] = [
     keywords: ["pnl", "lai lo", "cogs", "tai chinh"],
   },
   {
+    url: "/ledger",
+    title: "Sổ Cái Kế Toán (TT99)",
+    groupLabel: "Tài Chính & Nhân Sự",
+    accessScope: "finance",
+    keywords: ["so cai", "but toan", "nhat ky chung", "can doi phat sinh", "tt99"],
+  },
+  {
+    url: "/e-invoices",
+    title: "Hóa Đơn Điện Tử",
+    groupLabel: "Tài Chính & Nhân Sự",
+    accessScope: "finance",
+    keywords: ["hoa don", "hddt", "vat", "misa", "vnpt", "viettel"],
+  },
+  {
     url: "/fixed-assets",
     title: "Thuế VAT · TSCĐ · Ngân Sách",
     groupLabel: "Tài Chính & Nhân Sự",

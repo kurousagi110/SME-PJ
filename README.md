@@ -29,7 +29,7 @@ Hệ sinh thái phần mềm quản trị doanh nghiệp vừa và nhỏ (**SME 
 | Tầng | Công nghệ & Thư viện chính |
 |---|---|
 | **Frontend** | Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 · TanStack Query v5 · TanStack Table v8 · Shadcn UI / Radix UI · Tabler Icons & Lucide · Recharts |
-| **Backend** | Node.js 20 (ESM) · Express 5 · Socket.io 4 · JWT Auth (Refresh Token Rotation + Optional TOTP 2FA) · Winston Logger · Native MongoDB Aggregation |
+| **Backend** | Node.js 24 (ESM) · Express 5 · Socket.io 4 · JWT Auth (Refresh Token Rotation + Optional TOTP 2FA) · Winston Logger · Native MongoDB Aggregation |
 | **Cơ sở dữ liệu** | MongoDB 7 (Compound Indexes, Aggregation Pipelines, Session Transactions, Automated `mongodump` Backup) |
 | **Hạ tầng** | Docker Compose · Nginx Alpine (Reverse Proxy, Gzip, WebSocket Proxy, Strict Security Headers) |
 
@@ -62,6 +62,8 @@ Hệ sinh thái phần mềm quản trị doanh nghiệp vừa và nhỏ (**SME 
 ### 4. 💰 Tài Chính & Nhân Sự
 - **Báo Cáo Tài Chính P&L (`/financial-reports`)**: P&L chuẩn VAS (COGS Moving Average), Dự báo dòng tiền 12 tuần, Đối soát sao kê ngân hàng, What-If Simulator, Hiệu quả sinh lời sản phẩm, Tuổi nợ (Aging Debt).
 - **Thuế GTGT (VAT) · Tài Sản Cố Định · Ngân Sách (`/fixed-assets`)**: Bảng kê Thuế GTGT đầu vào/đầu ra theo Tháng/Quý/Năm (xuất Excel chuẩn HTKK), Quản lý Tài sản cố định & chạy **Khấu hao đường thẳng hàng tháng** (chống trùng kỳ) + lịch bảo trì thiết bị, và **Dự toán Ngân sách theo phòng ban (Budget vs Actual)** cảnh báo ngưỡng 80% / vượt 100%.
+- **Sổ Cái Kế Toán (`/ledger`)**: Ghi sổ kép theo hệ thống tài khoản **Thông tư 99/2025/TT-BTC**, tự hạch toán từ đơn bán, mua hàng, sản xuất, sổ quỹ, lương, khấu hao, trả hàng, kiểm kê; bút toán thủ công, kết chuyển cuối kỳ, bảng cân đối phát sinh, nhật ký chung. Kỳ đã chốt không bị sửa. Chưa tự làm: thuế TNDN, phân bổ nhân công và sản xuất chung từ 154 sang 155, lập báo cáo tài chính.
+- **Hóa Đơn Điện Tử (`/e-invoices`)**: Mẫu kết nối sẵn cho Viettel, MISA, VNPT, EasyInvoice, M-Invoice và mẫu tự điền cho hãng khác; sửa được đường dẫn, tên trường và cách đọc kết quả ngay trên giao diện. Tài khoản hãng đặt ở biến `EINVOICE_*`. Các mẫu **chưa được chạy thử với tài khoản thật**, phải nghiệm thu trên môi trường test của hãng trước khi bật phát hành thật.
 - **Sổ Quỹ & Công Nợ (`/cashbook`)**: Phiếu Thu/Chi tự động (`PT-...` / `PC-...`), đối soát công nợ 2 chiều, Khóa sổ kỳ kế toán (`Period Closing`).
 - **Bảng Lương KPI & Thuế (`/payroll`)**: Tự động tính lương cơ bản, Hoa hồng KD, Lương khoán SX, **Tiền tăng ca OT**, **Miễn phạt đi muộn** theo đơn duyệt, khấu trừ **BHXH/BHYT/BHTN & Thuế TNCN 7 bậc**, duyệt chi tự động sinh Phiếu Chi Sổ Quỹ và in phiếu lương A5.
 - **Đơn Từ Nhân Sự ESS (`/hr-requests`)**: Tự tạo đơn nghỉ phép năm (kiểm tra quỹ phép), đăng ký tăng ca OT (`150%/200%/300%`), đi muộn/về sớm, công tác, kèm **Chấm công QR động & GPS Geofencing**.
@@ -89,7 +91,9 @@ docker compose up -d
 docker compose ps
 ```
 
-> **Lưu ý**: Lần đầu chạy, hệ thống tự động seed dữ liệu mẫu thực tế (đơn hàng, sổ quỹ, sản phẩm/vật tư, nhân sự, đối tác, 4 kho mặc định, 4 mã khuyến mãi mặc định và cấu hình hệ thống chuẩn).
+> **Production** (`NODE_ENV=production`, gồm cả Docker Compose): không nạp dữ liệu mẫu. Đặt `INITIAL_ADMIN_PASSWORD` (tối thiểu 12 ký tự) trong `.env` để tạo tài khoản `admin` ở lần chạy đầu.
+>
+> **Môi trường dev**: Lần đầu chạy, hệ thống tự động seed dữ liệu mẫu thực tế (đơn hàng, sổ quỹ, sản phẩm/vật tư, nhân sự, đối tác, 4 kho mặc định, 4 mã khuyến mãi mặc định và cấu hình hệ thống chuẩn).
 
 ---
 
@@ -108,11 +112,12 @@ docker compose ps
 
 ## 🔑 Danh Sách Tài Khoản Đăng Nhập
 
-Mật khẩu mặc định cho **tất cả tài khoản**: **`123456`**
+Tài khoản mẫu, chỉ có ở môi trường dev. Mật khẩu cho **tất cả tài khoản**: **`123456`**
 
 | Tài khoản | Phòng ban | Chức vụ | Quyền hạn chính |
 |---|---|---|---|
-| **`admin`** | Ban Giám Đốc | Giám đốc | Toàn quyền quản trị, `/settings`, Audit Log, duyệt tất cả chứng từ, chốt sổ kỳ kế toán |
+| **`giamdoc`** | Phòng Giám đốc | Giám đốc | Xem toàn hệ thống, phê duyệt chứng từ; không tạo/sửa/xóa nghiệp vụ |
+| **`admin`** | Quản trị hệ thống | Quản trị viên | Toàn quyền quản trị, `/settings`, Audit Log, duyệt tất cả chứng từ, chốt sổ kỳ kế toán |
 | **`truongkd`** | Phòng Kinh Doanh | Trưởng phòng | Đơn bán, báo giá B2B, quản lý khuyến mãi (`/promotions`), duyệt chiết khấu, CRM |
 | **`sale`** | Phòng Kinh Doanh | Nhân viên | Lập báo giá, đơn bán, POS (Mở/Kết ca), gửi yêu cầu RMA, tạo đơn ESS |
 | **`ketoantr`** | Phòng Kế Toán | Kế toán trưởng | Sổ quỹ, chốt sổ kỳ kế toán, tính & chi lương (BHXH/TNCN), báo cáo tài chính |
@@ -135,13 +140,13 @@ SME/
 ├── AGENTS.md                   # Quy chuẩn mã nguồn, Git flow & kiểm thử
 ├── nginx/default.conf          # Reverse proxy, WebSocket, CSP & Gzip
 ├── scripts/                    # mongo-backup.sh & restore.sh
-├── BackEndSME/                 # RESTful API Backend (Node.js 20 ESM + Express 5)
+├── BackEndSME/                 # RESTful API Backend (Node.js 24 ESM + Express 5)
 │   ├── controllers/            # settings, promotion, posShift, hrRequest, warehouse, order, financial...
 │   ├── models/                 # systemSettingsDAO, promotionDAO, posShiftDAO, hrRequestDAO, warehouseDAO...
 │   ├── routes/v1/              # /settings, /promotions, /pos-shifts, /hr-requests, /warehouses, ...
 │   ├── services/               # paymentService, einvoiceService, logisticsService, telegramBotService...
 │   ├── utils/                  # promotionEngine, hrEssEngine, warehouseTransferEngine, payrollCalculator...
-│   ├── tests/                  # 27 file Unit & Integration Tests (123 test cases với node:test)
+│   ├── tests/                  # 34 file Unit & Integration Tests (node:test)
 │   └── API_DOCUMENTATION.md    # Tài liệu chi tiết toàn bộ REST API endpoints
 └── FrontEndSME/                # Next.js 16 + React 19 + TypeScript + Tailwind v4
     └── src/
@@ -156,7 +161,7 @@ SME/
 ## 🧪 Kiểm Thử & Quy Chuẩn Chất Lượng
 
 ```bash
-# Chạy toàn bộ bộ test Backend (27 file test — 123 test cases, không cần DB ngoài)
+# Chạy toàn bộ bộ test Backend (không cần DB ngoài)
 npm run test:backend
 
 # Chạy toàn bộ bộ kiểm thử (Backend Unit/Integration + Deep QA E2E)
@@ -170,7 +175,7 @@ npm run test:e2e
 ```
 
 **Husky Git Hooks tự động bảo vệ chất lượng trước mỗi commit / push:**
-- `.husky/pre-commit`: Chặn commit lên `main`/`dev`, kiểm tra merge conflict, kiểm tra cú pháp toàn bộ file JS (`node --check`), kiểm tra bảo mật tĩnh `$regex`, và chạy toàn bộ **123 test cases** Backend.
+- `.husky/pre-commit`: Chặn commit lên `main`/`dev`, kiểm tra merge conflict, kiểm tra cú pháp toàn bộ file JS (`node --check`), kiểm tra bảo mật tĩnh `$regex`, và chạy toàn bộ test Backend.
 - `.husky/commit-msg`: Bắt buộc chuẩn **Conventional Commits** (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`).
 - `.husky/pre-push`: Chặn push trực tiếp lên `main`/`dev`, chạy full Backend tests + Deep QA.
 

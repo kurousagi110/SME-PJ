@@ -68,14 +68,39 @@ services:
       # CORS — allow the frontend origin (configurable via host .env for production domains)
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost,http://localhost:3000}
 
+      # Giờ chấm công, lịch tự động và ngày chứng từ tính theo giờ Việt Nam
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+
+      # Chỉ dùng cho lần chạy đầu, khi chưa có tài khoản nào
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      TOTP_ENC_KEY: ${TOTP_ENC_KEY:-}
+
+      # Webhook & tích hợp (bỏ trống = tắt; webhook tự từ chối trong production)
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      SHIPPING_WEBHOOK_SECRET: ${SHIPPING_WEBHOOK_SECRET:-}
+      EINVOICE_MODE: ${EINVOICE_MODE:-}
+      EINVOICE_API_URL: ${EINVOICE_API_URL:-}
+      EINVOICE_TAX_CODE: ${EINVOICE_TAX_CODE:-}
+      EINVOICE_USERNAME: ${EINVOICE_USERNAME:-}
+      EINVOICE_PASSWORD: ${EINVOICE_PASSWORD:-}
+      EINVOICE_USERNAME2: ${EINVOICE_USERNAME2:-}
+      EINVOICE_PASSWORD2: ${EINVOICE_PASSWORD2:-}
+      EINVOICE_APP_ID: ${EINVOICE_APP_ID:-}
+      EINVOICE_API_TOKEN: ${EINVOICE_API_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+
       # Rate limiting & pool (optional — defaults are safe)
-      # RATE_LIMIT_MAX: 300
+      # RATE_LIMIT_MAX: 1000
       # RATE_LIMIT_AUTH_MAX: 20
       # DB_POOL_MAX: 10
       # DB_POOL_MIN: 2
     healthcheck:
-      # Hit the bare / endpoint — Express returns "ready" HTML.
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5000/ > /dev/null || exit 1"]
+      # /health trả 503 khi mất kết nối MongoDB.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5000/api/v1/health > /dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -102,6 +127,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
       # Server-side fetch inside Docker requires an absolute URL.
       # NEXT_PUBLIC_API_URL is a relative path baked into the bundle for browser use (/api/v1).
       # API_INTERNAL_URL is a runtime-only var read by http.ts on the server side.
@@ -161,6 +187,7 @@ services:
     entrypoint: ["/bin/bash", "/usr/local/bin/mongo-backup.sh"]
     environment:
       MONGO_URI: mongodb://${MONGO_ROOT_USERNAME:?must be set}:${MONGO_ROOT_PASSWORD:?must be set}@db:27017/?replicaSet=rs0&authSource=admin
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
       BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
     volumes:

@@ -88,7 +88,7 @@ describe("Security Audit Fixes", () => {
     const clearRoute = path.join(ROOT, "FrontEndSME/src/app/api/auth/clear-session/route.ts");
     assert.equal(fs.existsSync(clearRoute), true);
 
-    const middleware = fs.readFileSync(path.join(ROOT, "FrontEndSME/src/middleware.ts"), "utf8");
+    const middleware = fs.readFileSync(path.join(ROOT, "FrontEndSME/src/proxy.ts"), "utf8");
     assert.match(middleware, /expired/);
     assert.match(middleware, /cookies\.delete\("refresh_token"\)/);
 

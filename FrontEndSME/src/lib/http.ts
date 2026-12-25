@@ -2,6 +2,7 @@
 
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { clientIpHeader } from "@/lib/client-ip";
 import { refreshTokenAction } from "@/app/actions/auth";
 
 // SECURITY: Dedupe refresh theo từng phiên đăng nhập (hash của refresh_token),
@@ -53,6 +54,7 @@ async function request(path: string, options: RequestInit = {}, retry = false) {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...(await clientIpHeader()),
       Authorization: token ? `Bearer ${token}` : "",
       ...(options.headers || {}),
     },
