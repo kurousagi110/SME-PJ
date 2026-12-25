@@ -53,11 +53,11 @@ flowchart LR
      mongodb+srv://sme_admin:<password>@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
      ```
    - Thay `<password>` bằng mật khẩu đã tạo ở trên.
-6. **Nạp dữ liệu mẫu ban đầu (Seed Data)**:
+6. **Khởi tạo dữ liệu**: với hệ thống dùng thật, bỏ qua bước seed và đặt biến `INITIAL_ADMIN_PASSWORD` (tối thiểu 12 ký tự) cho Backend. Chỉ nạp dữ liệu mẫu (mọi tài khoản dùng mật khẩu `123456`) khi làm bản demo:
    - Tại máy tính của bạn, mở terminal tại thư mục `BackEndSME`:
      ```bash
      cd BackEndSME
-     MONGO_URI="mongodb+srv://sme_admin:SmePassword2026!@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority" SME_DB_NAME="SME_db_mongo" node seed.js
+     MONGO_URI="mongodb+srv://sme_admin:SmePassword2026!@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority" SME_DB_NAME="SME_db_mongo" npm run seed
      ```
    - Script sẽ khởi tạo 11 tài khoản nhân sự, bảng giá, kho gỗ, đơn hàng và đối tác mẫu lên MongoDB Atlas trong 5 giây.
 
@@ -119,7 +119,7 @@ flowchart LR
 6. **Hoàn tất**:
    - Truy cập domain Vercel. Bạn có thể đăng nhập ngay với tài khoản:
      - **Tài khoản**: `admin`
-     - **Mật khẩu**: `123456`
+     - **Mật khẩu**: giá trị `INITIAL_ADMIN_PASSWORD` đã đặt ở Backend (hoặc `123456` nếu bạn đã nạp dữ liệu mẫu ở Bước 1 — phải đổi ngay)
 
 ---
 

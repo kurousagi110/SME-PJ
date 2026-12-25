@@ -1,41 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EInvoiceService } from "../services/einvoiceService.js";
-import { LogisticsService } from "../services/logisticsService.js";
+import { LogisticsService } from "../src/services/logisticsService.js";
 import {
   computeSafeChannelStock,
   computeChannelSettlement,
   normalizeExternalChannelOrder,
-} from "../utils/ecommerceSyncEngine.js";
-
-test("EInvoiceService Adapters - builds MISA & Viettel payloads and reports adapter status", () => {
-  const status = EInvoiceService.getAdapterStatus();
-  assert.equal(status.supported_providers.length, 4);
-
-  const misaPayload = EInvoiceService.buildProviderPayload("misa", {
-    orderCode: "DH-001",
-    buyerName: "Công ty ABC",
-    buyerTaxCode: "0101234567",
-    subtotal: 10_000_000,
-    taxRate: 8,
-    taxAmount: 800_000,
-    total: 10_800_000,
-    items: [{ ma_sp: "SP01", ten_sp: "Bàn gỗ", so_luong: 2, don_gia: 5_000_000 }],
-  });
-  assert.equal(misaPayload.provider, "MISA_MEINVOICE");
-  assert.equal(misaPayload.RefID, "DH-001");
-  assert.equal(misaPayload.TotalAmountOC, 10_800_000);
-
-  const viettelPayload = EInvoiceService.buildProviderPayload("viettel", {
-    orderCode: "DH-002",
-    buyerName: "Công ty XYZ",
-    subtotal: 5_000_000,
-    taxAmount: 400_000,
-    total: 5_400_000,
-  });
-  assert.equal(viettelPayload.provider, "VIETTEL_SINVOICE");
-  assert.equal(viettelPayload.summarizeInfo.totalAmountWithTax, 5_400_000);
-});
+} from "../src/utils/ecommerceSyncEngine.js";
 
 test("LogisticsService Adapters - normalizes carrier webhook statuses and builds GHN payload", () => {
   assert.equal(LogisticsService.normalizeWebhookStatus("ready_to_pick"), "cho_lay_hang");

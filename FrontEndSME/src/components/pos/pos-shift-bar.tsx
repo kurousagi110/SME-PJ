@@ -32,7 +32,14 @@ import {
 
 const fmtVnd = (n: number) => `${Math.round(n || 0).toLocaleString("vi-VN")} đ`;
 
-export function PosShiftBar({ refreshTrigger = 0 }: { refreshTrigger?: number }) {
+interface PosShiftBarProps {
+  refreshTrigger?: number;
+  /** Đơn còn trên máy chưa gửi: chốt ca lúc này sẽ thiếu tiền bán của các đơn đó. */
+  pendingOrderCount?: number;
+  isOffline?: boolean;
+}
+
+export function PosShiftBar({ refreshTrigger = 0, pendingOrderCount = 0, isOffline = false }: PosShiftBarProps) {
   const [activeShift, setActiveShift] = useState<PosShiftItem | null>(null);
   const [history, setHistory] = useState<PosShiftItem[]>([]);
   const [openDialog, setOpenDialog] = useState(false);
@@ -136,14 +143,16 @@ export function PosShiftBar({ refreshTrigger = 0 }: { refreshTrigger?: number })
             </>
           ) : (
             <span className="text-amber-600 dark:text-amber-400 font-medium">
-              Chưa mở ca thu ngân — Mở ca để theo dõi kiểm quỹ cuối ngày.
+              {isOffline
+                ? "Mất mạng nên chưa xem được ca thu ngân. Vẫn bán hàng bình thường."
+                : "Chưa mở ca thu ngân — Mở ca để theo dõi kiểm quỹ cuối ngày."}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5">
           {!activeShift ? (
-            <Button size="sm" variant="default" className="h-7 text-xs" onClick={() => setOpenDialog(true)}>
+            <Button size="sm" variant="default" className="h-7 text-xs" disabled={isOffline} onClick={() => setOpenDialog(true)}>
               <IconDoorEnter className="size-3.5 mr-1" />
               Mở ca
             </Button>
@@ -152,6 +161,8 @@ export function PosShiftBar({ refreshTrigger = 0 }: { refreshTrigger?: number })
               size="sm"
               variant="destructive"
               className="h-7 text-xs"
+              disabled={pendingOrderCount > 0}
+              title={pendingOrderCount > 0 ? `Còn ${pendingOrderCount} đơn chưa gửi lên hệ thống` : undefined}
               onClick={() => {
                 setActualCash(String(expectedCash));
                 setCloseDialog(true);

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { computeReorderQty, planAutoReorderBatches } from "../utils/reorderEngine.js";
+import { computeReorderQty, planAutoReorderBatches } from "../src/utils/reorderEngine.js";
 
 describe("Auto-Reorder Engine (Draft PO generation)", () => {
   it("computes reorder quantity as max(minStock * 2 - stock, MOQ) when stock <= minStock", () => {

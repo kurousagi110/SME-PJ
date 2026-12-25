@@ -1,17 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { computeKpiPayrollRow } from "../utils/payrollCalculator.js";
-import { computeAuditDiff, inferAuditSeverity } from "../utils/auditDiff.js";
-import { computeAtpEstimate, computeSupplierScorecard } from "../utils/planningEngine.js";
-import { detectAgenticIntent, parseInvoiceTextOrLines } from "../utils/aiAgentParser.js";
+import { computeKpiPayrollRow } from "../src/utils/payrollCalculator.js";
+import { computeAuditDiff, inferAuditSeverity } from "../src/utils/auditDiff.js";
+import { computeAtpEstimate, computeSupplierScorecard } from "../src/utils/planningEngine.js";
+import { detectAgenticIntent, parseInvoiceTextOrLines } from "../src/utils/aiAgentParser.js";
 import {
   DEFAULT_AUTOMATION_CONFIG,
   mergeAutomationConfig,
   toPublicAutomationConfig,
   resolveTargetChannels,
   shouldDailyJobRunNow,
-} from "../utils/automationConfig.js";
+} from "../src/utils/automationConfig.js";
 
 describe("Phase 1: KPI Payroll & Visual Diff Audit Log", () => {
   it("computes sales commission (2%), production piece-rate, and late penalties", () => {

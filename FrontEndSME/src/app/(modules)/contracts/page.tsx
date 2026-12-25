@@ -517,6 +517,12 @@ export default function ContractsAndWarrantyPage() {
                     <div className="text-emerald-700 font-bold mt-0.5">
                       {formatVND(dot.so_tien)} ({dot.ty_le}%)
                     </div>
+                    {dot.trang_thai !== "paid" && (dot.so_tien_da_thu ?? 0) > 0 && (
+                      <div className="text-[11px] text-amber-700 mt-0.5">
+                        Đã thu {formatVND(dot.so_tien_da_thu ?? 0)} · còn thiếu{" "}
+                        {formatVND(dot.so_tien - (dot.so_tien_da_thu ?? 0))}
+                      </div>
+                    )}
                     {dot.ma_phieu_thu && (
                       <div className="text-[11px] text-muted-foreground mt-0.5">
                         Phiếu thu: <b>{dot.ma_phieu_thu}</b>

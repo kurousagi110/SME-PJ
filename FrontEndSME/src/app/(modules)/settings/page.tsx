@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { BANK_OPTIONS } from "@/lib/banks";
 import { toast } from "sonner";
 import {
   IconBuilding,
@@ -30,17 +32,6 @@ import {
   updateSystemSettingsAction,
   type SystemSettingsData,
 } from "@/app/actions/settings";
-
-const BANK_OPTIONS = [
-  { value: "MB", label: "MB Bank (970422)" },
-  { value: "VCB", label: "Vietcombank (970436)" },
-  { value: "TCB", label: "Techcombank (970407)" },
-  { value: "BIDV", label: "BIDV (970418)" },
-  { value: "ICB", label: "VietinBank (970415)" },
-  { value: "ACB", label: "ACB (970416)" },
-  { value: "VPB", label: "VPBank (970432)" },
-  { value: "TPB", label: "TPBank (970423)" },
-];
 
 export default function SystemSettingsPage() {
   const [settings, setSettings] = useState<SystemSettingsData | null>(null);
@@ -194,7 +185,7 @@ export default function SystemSettingsPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Thuế VAT mặc định (%)</Label>
+                    <Label>Thuế VAT mặc định (%, 8% tự về 10% từ 01/01/2027)</Label>
                     <Input
                       type="number"
                       min={0}
@@ -253,6 +244,7 @@ export default function SystemSettingsPage() {
                 <div className="space-y-1.5">
                   <Label>Số tài khoản</Label>
                   <Input
+                    placeholder="Chưa khai, POS chưa tạo được mã QR"
                     value={settings.vietqr.account_number}
                     onChange={(e) => updateSection("vietqr", "account_number", e.target.value)}
                   />
@@ -356,7 +348,7 @@ export default function SystemSettingsPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Cấu Hình BHXH & Thuế TNCN (Luật VN)</CardTitle>
-                <CardDescription>Thiết lập tỷ lệ trích đóng bảo hiểm và mức giảm trừ gia cảnh.</CardDescription>
+                <CardDescription>Mức giảm trừ và trần BHXH theo quy định được tự chọn đúng kỳ lương. Nhập số khác nếu công ty áp dụng mức riêng.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center space-x-2">
@@ -590,48 +582,15 @@ export default function SystemSettingsPage() {
             <CardHeader>
               <CardTitle className="text-base">Cổng Tích Hợp Đối Ngoại (HĐĐT · Vận Chuyển · Thanh Toán)</CardTitle>
               <CardDescription>
-                Cấu hình nhà cung cấp Hóa đơn điện tử (NĐ 123/TT 78), Hãng vận chuyển & Webhook gạch nợ tự động SePay/Casso.
+                Cấu hình hãng vận chuyển & Webhook gạch nợ tự động SePay/Casso.
                 Khóa bí mật API được giữ an toàn trong biến môi trường phía server.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <Label>Nhà cung cấp Hóa đơn điện tử</Label>
-                  <Select
-                    value={settings.integrations.einvoice_provider}
-                    onValueChange={(v) => updateSection("integrations", "einvoice_provider", v)}
-                  >
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="mock">Mô phỏng nội bộ (Mock Preview)</SelectItem>
-                      <SelectItem value="misa">MISA meInvoice</SelectItem>
-                      <SelectItem value="vnpt">VNPT Invoice</SelectItem>
-                      <SelectItem value="viettel">Viettel S-Invoice</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Chế độ HĐĐT</Label>
-                  <Select
-                    value={settings.integrations.einvoice_mode}
-                    onValueChange={(v) => updateSection("integrations", "einvoice_mode", v)}
-                  >
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="mock">Mock (Xem trước không gửi CQT)</SelectItem>
-                      <SelectItem value="live">Live (Yêu cầu EINVOICE_API_URL & TOKEN)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Ký hiệu mẫu hóa đơn</Label>
-                  <Input
-                    value={settings.integrations.einvoice_series}
-                    onChange={(e) => updateSection("integrations", "einvoice_series", e.target.value.toUpperCase())}
-                  />
-                </div>
-              </div>
+              <p className="text-sm">
+                Hóa đơn điện tử có màn hình riêng:{" "}
+                <Link href="/e-invoices" className="font-medium underline underline-offset-4">chọn nhà cung cấp và mẫu kết nối</Link>.
+              </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">

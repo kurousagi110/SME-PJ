@@ -6,13 +6,13 @@ import {
   getAllowedAiTools,
   parseStructuredOcrJson,
   parseInvoiceTextOrLines,
-} from "../utils/aiAgentParser.js";
+} from "../src/utils/aiAgentParser.js";
 import {
   computeDemandForecast,
   computeMaterialLeadTimeMap,
   computeAtpEstimate,
-} from "../utils/planningEngine.js";
-import { computeDynamicSafetyStock, computeReorderQty } from "../utils/reorderEngine.js";
+} from "../src/utils/planningEngine.js";
+import { computeDynamicSafetyStock, computeReorderQty } from "../src/utils/reorderEngine.js";
 
 describe("Phase 3: AI Copilot v2 (History, RBAC Tools & Fuzzy OCR)", () => {
   it("sanitizes multi-turn chat history, normalizing roles and capping length", () => {

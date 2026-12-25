@@ -7,7 +7,7 @@ import {
   calculateLoyaltyRedeem,
   determineLoyaltyTier,
   computePosShiftSummary,
-} from "../utils/promotionEngine.js";
+} from "../src/utils/promotionEngine.js";
 
 test("PromotionEngine - percent discount respects max_discount cap", () => {
   const promo = {

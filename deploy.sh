@@ -39,10 +39,10 @@ RETRY_COUNT=0
 HEALTHY=false
 
 while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-  STATUS_API=$(docker inspect --format='{{json .State.Health.Status}}' sme_api 2>/dev/null || echo '"unknown"')
-  STATUS_FE=$(docker inspect --format='{{json .State.Health.Status}}' sme_frontend 2>/dev/null || echo '"unknown"')
+  STATUS_API=$(docker inspect --format='{{.State.Health.Status}}' sme_api 2>/dev/null || echo "unknown")
+  STATUS_FE=$(docker inspect --format='{{.State.Health.Status}}' sme_frontend 2>/dev/null || echo "unknown")
 
-  if [[ "$STATUS_API" == *"healthy"* ]] && [[ "$STATUS_FE" == *"healthy"* ]]; then
+  if [[ "$STATUS_API" == "healthy" && "$STATUS_FE" == "healthy" ]]; then
     HEALTHY=true
     break
   fi

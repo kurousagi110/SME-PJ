@@ -78,7 +78,7 @@ export function AiCopilotWidget({ initialOpen = false }: { initialOpen?: boolean
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [cfgProvider, setCfgProvider] = React.useState<"gemini" | "openai">("gemini");
   const [cfgKey, setCfgKey] = React.useState("");
-  const [cfgModel, setCfgModel] = React.useState("gemini-1.5-flash");
+  const [cfgModel, setCfgModel] = React.useState("gemini-3.5-flash-lite");
   const [cfgActive, setCfgActive] = React.useState(true);
   const [showKey, setShowKey] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
@@ -91,7 +91,7 @@ export function AiCopilotWidget({ initialOpen = false }: { initialOpen?: boolean
     if (config) {
       setAiConfig(config);
       setCfgProvider(config.provider || "gemini");
-      setCfgModel(config.model || (config.provider === "openai" ? "gpt-4o-mini" : "gemini-1.5-flash"));
+      setCfgModel(config.model || (config.provider === "openai" ? "gpt-6-luna" : "gemini-3.5-flash-lite"));
       setCfgActive(config.is_active);
     }
   }, []);
@@ -540,7 +540,7 @@ export function AiCopilotWidget({ initialOpen = false }: { initialOpen?: boolean
                   type="button"
                   onClick={() => {
                     setCfgProvider("gemini");
-                    setCfgModel("gemini-1.5-flash");
+                    setCfgModel("gemini-3.5-flash-lite");
                     setTestResult(null);
                   }}
                   className={`p-2.5 rounded-xl border text-left transition-all ${
@@ -560,7 +560,7 @@ export function AiCopilotWidget({ initialOpen = false }: { initialOpen?: boolean
                   type="button"
                   onClick={() => {
                     setCfgProvider("openai");
-                    setCfgModel("gpt-4o-mini");
+                    setCfgModel("gpt-6-luna");
                     setTestResult(null);
                   }}
                   className={`p-2.5 rounded-xl border text-left transition-all ${
@@ -638,15 +638,13 @@ export function AiCopilotWidget({ initialOpen = false }: { initialOpen?: boolean
               >
                 {cfgProvider === "gemini" ? (
                   <>
-                    <option value="gemini-1.5-flash">gemini-1.5-flash (Khuyên dùng - Nhanh, tối ưu quota)</option>
-                    <option value="gemini-1.5-pro">gemini-1.5-pro (Mô hình suy luận chuyên sâu)</option>
-                    <option value="gemini-2.0-flash">gemini-2.0-flash (Thế hệ mới nhất)</option>
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Khuyên dùng - Nhanh, chi phí thấp)</option>
+                    <option value="gemini-3.8-flash">gemini-3.8-flash (Suy luận tốt hơn)</option>
+                    <option value="gemini-flash-latest">gemini-flash-latest (Tự cập nhật theo Google)</option>
                   </>
                 ) : (
                   <>
-                    <option value="gpt-4o-mini">gpt-4o-mini (Khuyên dùng - Nhanh, chi phí rẻ)</option>
-                    <option value="gpt-4o">gpt-4o (Mạnh nhất của OpenAI)</option>
-                    <option value="gpt-3.5-turbo">gpt-3.5-turbo (Kinh điển)</option>
+                    <option value="gpt-6-luna">gpt-6-luna (Khuyên dùng)</option>
                   </>
                 )}
               </select>

@@ -204,7 +204,7 @@ export async function closePeriodAction(payload: {
   ghi_chu?: string;
 }) {
   try {
-    const res: any = await http.post("/so-quy/ky-ke-toan", payload);
+    const res: any = await http.post("/so-quy/ky-ke-toan/chot-so", payload);
     return { success: true, data: res?.data };
   } catch (err: any) {
     return { success: false, error: err?.message || "Chốt sổ kỳ kế toán thất bại" };
@@ -217,5 +217,35 @@ export async function reopenPeriodAction(ky: string, ly_do?: string) {
     return { success: true, data: res?.data };
   } catch (err: any) {
     return { success: false, error: err?.message || "Mở khóa kỳ kế toán thất bại" };
+  }
+}
+
+export interface UnmatchedPayment {
+  _id: string;
+  trans_id: string;
+  amount: number;
+  gateway: string;
+  content: string;
+  reason: string;
+  created_at: string;
+}
+
+export async function fetchUnmatchedPaymentsAction(): Promise<UnmatchedPayment[]> {
+  const res = await http.get<{ data?: { items?: UnmatchedPayment[] } }>("/cashbook/unmatched-payments");
+  return res.data?.items ?? [];
+}
+
+export async function assignUnmatchedPaymentAction(
+  id: string,
+  maChungTu: string
+): Promise<{ success: boolean; message: string }> {
+  try {
+    const res = await http.post<{ message: string }>("/cashbook/unmatched-payments/assign", {
+      id,
+      ma_chung_tu: maChungTu,
+    });
+    return { success: true, message: res.message };
+  } catch (err: unknown) {
+    return { success: false, message: err instanceof Error ? err.message : "Đối soát thất bại" };
   }
 }
