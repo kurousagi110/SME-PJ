@@ -2,7 +2,8 @@
  * Quy tắc định khoản tự động theo Thông tư 99/2025/TT-BTC.
  * Toàn bộ là hàm thuần: nhận chứng từ, trả bút toán cân Nợ/Có, không chạm DB.
  */
-import { allocate, toPercent } from "../services/einvoice/invoiceBuilder.js";
+import { allocate } from "../services/einvoice/invoiceBuilder.js";
+import { toPercent } from "./vatPolicy.js";
 import { toLocalDateKey } from "./date.js";
 
 export interface LedgerLine {

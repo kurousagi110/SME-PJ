@@ -16,6 +16,13 @@ export const VAT_OPTIONS = [
   { value: "-1", label: "Không chịu thuế" },
 ] as const;
 
+/** Để server chọn thuế suất theo ngày giao hàng của đơn. */
+const AUTO_RATE = "auto";
+const autoRateLabel = (rate: number): string => {
+  if (rate === 8) return "Tự động: 8%, hàng giao từ 01/01/2027 là 10%";
+  return rate === -1 ? "Tự động: không chịu thuế" : `Tự động: ${rate}%`;
+};
+
 interface IssueDialogProps {
   order: PendingOrder;
   isLive: boolean;
@@ -27,7 +34,7 @@ interface IssueDialogProps {
 
 export function IssueDialog({ order, isLive, defaultTaxRate, isSubmitting, onClose, onSubmit }: IssueDialogProps) {
   const [buyer, setBuyer] = React.useState<Partial<IssueInvoicePayload["buyer"]>>({ name: order.khach_hang_ten ?? "" });
-  const [taxRate, setTaxRate] = React.useState(String(defaultTaxRate));
+  const [taxRate, setTaxRate] = React.useState(AUTO_RATE);
   const hasOrderTax = (order.thue_tien ?? 0) > 0;
 
   const field = (key: keyof IssueInvoicePayload["buyer"], label: string, placeholder = "") => (
@@ -59,7 +66,7 @@ export function IssueDialog({ order, isLive, defaultTaxRate, isSubmitting, onClo
             event.preventDefault();
             // Ô không nhập thì bỏ qua để hệ thống lấy từ hồ sơ khách hàng.
             const filled = Object.fromEntries(Object.entries(buyer).filter(([, value]) => value?.trim()));
-            onSubmit({ taxRate: Number(taxRate), buyer: filled as IssueInvoicePayload["buyer"] });
+            onSubmit({ taxRate: taxRate === AUTO_RATE ? undefined : Number(taxRate), buyer: filled as IssueInvoicePayload["buyer"] });
           }}
         >
           {field("name", "Tên người mua / đơn vị")}
@@ -77,6 +84,7 @@ export function IssueDialog({ order, isLive, defaultTaxRate, isSubmitting, onClo
                 <Select value={taxRate} onValueChange={setTaxRate}>
                   <SelectTrigger id="tax-rate"><SelectValue /></SelectTrigger>
                   <SelectContent>
+                    <SelectItem value={AUTO_RATE}>{autoRateLabel(defaultTaxRate)}</SelectItem>
                     {VAT_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                   </SelectContent>
                 </Select>

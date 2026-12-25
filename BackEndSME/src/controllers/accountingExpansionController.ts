@@ -42,11 +42,10 @@ export default class AccountingExpansionController {
 
   /** POST /api/v1/accounting/assets/depreciate */
   static runDepreciation = asyncHandler(async (req, res) => {
-    const { month, year, post_to_cashbook = false } = req.body || {};
+    const { month, year } = req.body || {};
     const result = await FixedAssetDAO.runMonthlyDepreciation({
       month,
       year,
-      postToCashbook: Boolean(post_to_cashbook),
       user: req.user,
     });
     if (result?.error) throw ApiError.badRequest(result.error.message);

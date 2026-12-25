@@ -89,7 +89,7 @@ export default class PosShiftDAO {
   /**
    * Ghi nhận giao dịch bán hàng hoặc hoàn tiền vào ca đang mở của thu ngân (nếu có).
    */
-  static async recordTransaction({ cashierId, orderCode = "", amount = 0, paymentMethod = "tien_mat", kind = "sale" }) {
+  static async recordTransaction({ cashierId, orderCode = "", amount = 0, paymentMethod = "tien_mat", kind = "sale", at = new Date(), session = undefined }) {
     if (!posShiftsCol || !cashierId) return null;
     try {
       const tx = {
@@ -97,7 +97,7 @@ export default class PosShiftDAO {
         amount: Math.max(0, Number(amount) || 0),
         payment_method: paymentMethod,
         kind,
-        at: new Date(),
+        at,
       };
       const updated = await posShiftsCol.findOneAndUpdate(
         { cashier_id: String(cashierId), status: "open" },
@@ -105,10 +105,11 @@ export default class PosShiftDAO {
           $push: { transactions: tx },
           $set: { updated_at: new Date() },
         },
-        { sort: { opened_at: -1 }, returnDocument: "after" }
+        { sort: { opened_at: -1 }, returnDocument: "after", session }
       );
       return updated || null;
     } catch (err) {
+      if (session) throw err;
       logger.warn("PosShiftDAO.recordTransaction warning", { error: err.message });
       return null;
     }

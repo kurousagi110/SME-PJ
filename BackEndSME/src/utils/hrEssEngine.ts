@@ -5,30 +5,24 @@
  */
 
 import crypto from "crypto";
+import {
+  currentPayrollPeriod, DEPENDENT_DEDUCTION, INSURANCE_CAP, PERSONAL_DEDUCTION, pitBracketsAt, statutoryAmountAt,
+} from "./payrollTaxPolicy.js";
 
-/* ══════════════════ 1. BIỂU THUẾ TNCN LŨY TIẾN 7 BẬC VIỆT NAM ══════════════════ */
-const VN_PIT_BRACKETS = [
-  { upTo: 5_000_000, rate: 0.05 },
-  { upTo: 10_000_000, rate: 0.10 },
-  { upTo: 18_000_000, rate: 0.15 },
-  { upTo: 32_000_000, rate: 0.20 },
-  { upTo: 52_000_000, rate: 0.25 },
-  { upTo: 80_000_000, rate: 0.30 },
-  { upTo: Infinity, rate: 0.35 },
-];
+/* ══════════════════ 1. BHXH & THUẾ TNCN LŨY TIẾN ══════════════════ */
 
 /**
- * Tính thuế TNCN hàng tháng theo biểu lũy tiến từng phần 7 bậc (Luật Thuế TNCN VN).
+ * Tính thuế TNCN hàng tháng theo biểu lũy tiến từng phần của kỳ lương (5 bậc từ 2026, trước đó 7 bậc).
  * @param {number} taxableIncome - Thu nhập tính thuế (đã trừ BH bắt buộc và giảm trừ gia cảnh)
  */
-export function computeVietnamProgressivePit(taxableIncome = 0) {
+export function computeVietnamProgressivePit(taxableIncome = 0, period = currentPayrollPeriod()) {
   const income = Math.max(0, Number(taxableIncome) || 0);
   if (income <= 0) return 0;
 
   let tax = 0;
   let prevCap = 0;
 
-  for (const bracket of VN_PIT_BRACKETS) {
+  for (const bracket of pitBracketsAt(period)) {
     if (income <= prevCap) break;
     const slice = Math.min(income, bracket.upTo) - prevCap;
     if (slice > 0) {
@@ -49,9 +43,10 @@ export function computeVietnamTaxAndInsurance({
   baseSalaryForInsurance = 0,
   dependents = 0,
   config = {},
+  period = currentPayrollPeriod(),
 } = {}) {
   const gross = Math.max(0, Number(grossIncome) || 0);
-  const cap = Math.max(0, Number(config.MUC_TRAN_BHXH ?? 46_800_000));
+  const cap = statutoryAmountAt(INSURANCE_CAP, config.MUC_TRAN_BHXH, period);
   const rawInsBase = Math.max(0, Number(baseSalaryForInsurance) || 0);
   const insBase = cap > 0 ? Math.min(rawInsBase, cap) : rawInsBase;
 
@@ -66,13 +61,13 @@ export function computeVietnamTaxAndInsurance({
   const tong_bh_nld = bhxh_nld + bhyt_nld + bhtn_nld;
   const tong_bh_dn = Math.round(insBase * dnPct);
 
-  const giamTruBanThan = Math.max(0, Number(config.GIAM_TRU_BAN_THAN ?? 11_000_000));
-  const giamTruPhuThuoc = Math.max(0, Number(config.GIAM_TRU_PHU_THUOC ?? 4_400_000));
+  const giamTruBanThan = statutoryAmountAt(PERSONAL_DEDUCTION, config.GIAM_TRU_BAN_THAN, period);
+  const giamTruPhuThuoc = statutoryAmountAt(DEPENDENT_DEDUCTION, config.GIAM_TRU_PHU_THUOC, period);
   const soNguoiPhuThuoc = Math.max(0, Math.floor(Number(dependents) || 0));
   const tong_giam_tru = giamTruBanThan + soNguoiPhuThuoc * giamTruPhuThuoc;
 
   const thu_nhap_tinh_thue = Math.max(0, gross - tong_bh_nld - tong_giam_tru);
-  const thue_tncn = computeVietnamProgressivePit(thu_nhap_tinh_thue);
+  const thue_tncn = computeVietnamProgressivePit(thu_nhap_tinh_thue, period);
 
   return {
     muc_dong_bh: insBase,

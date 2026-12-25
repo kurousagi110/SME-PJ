@@ -7,9 +7,23 @@
 import logger from "../utils/logger.js";
 import { setRuntimeSettings } from "../utils/runtimeSettingsStore.js";
 import { DEFAULT_PAYROLL_KPI_CONFIG } from "../utils/payrollCalculator.js";
+import {
+  currentPayrollPeriod, DEPENDENT_DEDUCTION, INSURANCE_CAP, PERSONAL_DEDUCTION, statutoryAmountAt,
+} from "../utils/payrollTaxPolicy.js";
+import { DEFAULT_VIETQR_SETTINGS, withoutSampleAccount } from "../utils/vietQr.js";
 import { DEFAULT_LOYALTY_CONFIG } from "../utils/promotionEngine.js";
 
 export const SETTINGS_DOC_ID = "company_settings_default";
+
+/** Mức nhà nước quy định đang có hiệu lực, để màn hình Cấu hình không hiển thị số đã hết hạn. */
+function statutoryPayrollAmounts(payroll = {}) {
+  const period = currentPayrollPeriod();
+  return {
+    muc_tran_bhxh: statutoryAmountAt(INSURANCE_CAP, payroll.muc_tran_bhxh, period),
+    giam_tru_ban_than: statutoryAmountAt(PERSONAL_DEDUCTION, payroll.giam_tru_ban_than, period),
+    giam_tru_phu_thuoc: statutoryAmountAt(DEPENDENT_DEDUCTION, payroll.giam_tru_phu_thuoc, period),
+  };
+}
 
 export const DEFAULT_SYSTEM_SETTINGS = {
   _id: SETTINGS_DOC_ID,
@@ -24,12 +38,7 @@ export const DEFAULT_SYSTEM_SETTINGS = {
     logo_url: "",
     thue_vat_mac_dinh: 8,
   },
-  vietqr: {
-    bank_bin: process.env.PAYMENT_BANK_BIN || process.env.VIETQR_BANK_ID || "MB",
-    account_number: process.env.PAYMENT_ACCOUNT_NO || process.env.VIETQR_ACCOUNT_NO || "0987654321",
-    account_name: process.env.PAYMENT_ACCOUNT_NAME || process.env.VIETQR_ACCOUNT_NAME || "CONG TY SME ERP",
-    template: "compact2",
-  },
+  vietqr: { ...DEFAULT_VIETQR_SETTINGS },
   payroll: {
     gio_tieu_chuan: DEFAULT_PAYROLL_KPI_CONFIG.GIO_TIEU_CHUAN,
     luong_co_so: DEFAULT_PAYROLL_KPI_CONFIG.LUONG_CO_SO,
@@ -42,9 +51,7 @@ export const DEFAULT_SYSTEM_SETTINGS = {
     bhyt_nld_pct: 1.5,
     bhtn_nld_pct: 1,
     bh_dn_pct: 21.5,
-    muc_tran_bhxh: 46_800_000,
-    giam_tru_ban_than: 11_000_000,
-    giam_tru_phu_thuoc: 4_400_000,
+    ...statutoryPayrollAmounts(),
     annual_leave_days_default: 12,
   },
   loyalty: {
@@ -78,8 +85,8 @@ function mergeSettings(stored = {}) {
   return {
     _id: SETTINGS_DOC_ID,
     company: { ...DEFAULT_SYSTEM_SETTINGS.company, ...(stored.company || {}) },
-    vietqr: { ...DEFAULT_SYSTEM_SETTINGS.vietqr, ...(stored.vietqr || {}) },
-    payroll: { ...DEFAULT_SYSTEM_SETTINGS.payroll, ...(stored.payroll || {}) },
+    vietqr: { ...DEFAULT_SYSTEM_SETTINGS.vietqr, ...withoutSampleAccount(stored.vietqr) },
+    payroll: { ...DEFAULT_SYSTEM_SETTINGS.payroll, ...(stored.payroll || {}), ...statutoryPayrollAmounts(stored.payroll) },
     loyalty: { ...DEFAULT_SYSTEM_SETTINGS.loyalty, ...(stored.loyalty || {}) },
     attendance: { ...DEFAULT_SYSTEM_SETTINGS.attendance, ...(stored.attendance || {}) },
     integrations: { ...DEFAULT_SYSTEM_SETTINGS.integrations, ...(stored.integrations || {}) },
@@ -227,9 +234,9 @@ export default class SystemSettingsDAO {
       BHYT_NLD_PCT: Number(p.bhyt_nld_pct ?? 1.5),
       BHTN_NLD_PCT: Number(p.bhtn_nld_pct ?? 1),
       BH_DN_PCT: Number(p.bh_dn_pct ?? 21.5),
-      MUC_TRAN_BHXH: Number(p.muc_tran_bhxh ?? 46_800_000),
-      GIAM_TRU_BAN_THAN: Number(p.giam_tru_ban_than ?? 11_000_000),
-      GIAM_TRU_PHU_THUOC: Number(p.giam_tru_phu_thuoc ?? 4_400_000),
+      MUC_TRAN_BHXH: p.muc_tran_bhxh,
+      GIAM_TRU_BAN_THAN: p.giam_tru_ban_than,
+      GIAM_TRU_PHU_THUOC: p.giam_tru_phu_thuoc,
     };
   }
 }

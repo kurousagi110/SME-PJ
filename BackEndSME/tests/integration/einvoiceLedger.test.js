@@ -11,6 +11,7 @@ delete process.env.EINVOICE_MODE;
 
 const { setDB } = await import("../../src/config/database.ts");
 const { default: EInvoiceDAO } = await import("../../src/models/eInvoiceDAO.ts");
+const { default: FixedAssetDAO } = await import("../../src/models/fixedAssetDAO.ts");
 const { default: LedgerDAO } = await import("../../src/models/ledgerDAO.ts");
 const { EInvoiceService } = await import("../../src/services/einvoiceService.ts");
 const { default: LedgerService } = await import("../../src/services/ledgerService.ts");
@@ -69,6 +70,26 @@ describe("Hóa đơn điện tử và sổ cái trên MongoDB thật", { skip: u
   const record = () => EInvoiceDAO.findByOrder(id());
   const balances = async (year = 2026, month = 12) =>
     Object.fromEntries((await LedgerService.trialBalance(year, month)).rows.map((r) => [r.tk, r.cuoi_no - r.cuoi_co]));
+
+  it("thuế suất tự động theo ngày giao hàng: 2026 là 8%, từ 2027 là 10%", async () => {
+    assert.equal((await EInvoiceService.issueForOrder(id(), {}, "kt")).invoice.taxRate, 8);
+
+    const nextYear = { _id: new ObjectId(), ma_dh: "DH-2027", lich_su: [{ to: "completed", at: new Date(2027, 0, 2, 9) }] };
+    await db.collection("don_hang").insertOne({ ...(await db.collection("don_hang").findOne({ _id: orderId })), ...nextYear });
+    const issued = await EInvoiceService.issueForOrder(String(nextYear._id), {}, "kt");
+    assert.equal(issued.invoice.taxRate, 10);
+    assert.equal(issued.invoice.total, 108_000);
+  });
+
+  it("trích khấu hao không tạo phiếu chi, sổ cái vẫn ghi chi phí", async () => {
+    await FixedAssetDAO.injectDB(client);
+    await FixedAssetDAO.createAsset({ ten_tai_san: "Máy cưa", original_cost: 12_000_000, useful_life_months: 12 });
+    const run = await FixedAssetDAO.runMonthlyDepreciation({ month: 12, year: 2026, postToCashbook: true });
+    assert.equal(run.doc.total_depreciation, 1_000_000);
+    assert.equal(await db.collection("so_quy").countDocuments({ loai_phieu: "chi" }), 0);
+    await LedgerService.sync(2026, 12);
+    assert.equal((await balances())["2141"], -1_000_000);
+  });
 
   it("10 lần bấm xuất cùng lúc chỉ gửi hãng một hóa đơn", async () => {
     const results = await Promise.allSettled(Array.from({ length: 10 }, () => EInvoiceService.issueForOrder(id(), {}, "kt")));

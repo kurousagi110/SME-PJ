@@ -125,7 +125,7 @@ export default function AccountingExpansionPage() {
   };
 
   const handleRunDepreciation = async () => {
-    const res = await runMonthlyDepreciationAction({ month, year, post_to_cashbook: false });
+    const res = await runMonthlyDepreciationAction({ month, year });
     if (res.success) {
       toast.success(res.message || `Đã trích khấu hao Tháng ${month}/${year}`);
       loadAll();

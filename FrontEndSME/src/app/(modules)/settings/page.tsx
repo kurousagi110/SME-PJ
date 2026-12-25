@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { BANK_OPTIONS } from "@/lib/banks";
 import { toast } from "sonner";
 import {
   IconBuilding,
@@ -31,17 +32,6 @@ import {
   updateSystemSettingsAction,
   type SystemSettingsData,
 } from "@/app/actions/settings";
-
-const BANK_OPTIONS = [
-  { value: "MB", label: "MB Bank (970422)" },
-  { value: "VCB", label: "Vietcombank (970436)" },
-  { value: "TCB", label: "Techcombank (970407)" },
-  { value: "BIDV", label: "BIDV (970418)" },
-  { value: "ICB", label: "VietinBank (970415)" },
-  { value: "ACB", label: "ACB (970416)" },
-  { value: "VPB", label: "VPBank (970432)" },
-  { value: "TPB", label: "TPBank (970423)" },
-];
 
 export default function SystemSettingsPage() {
   const [settings, setSettings] = useState<SystemSettingsData | null>(null);
@@ -195,7 +185,7 @@ export default function SystemSettingsPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Thuế VAT mặc định (%)</Label>
+                    <Label>Thuế VAT mặc định (%, 8% tự về 10% từ 01/01/2027)</Label>
                     <Input
                       type="number"
                       min={0}
@@ -254,6 +244,7 @@ export default function SystemSettingsPage() {
                 <div className="space-y-1.5">
                   <Label>Số tài khoản</Label>
                   <Input
+                    placeholder="Chưa khai, POS chưa tạo được mã QR"
                     value={settings.vietqr.account_number}
                     onChange={(e) => updateSection("vietqr", "account_number", e.target.value)}
                   />
@@ -357,7 +348,7 @@ export default function SystemSettingsPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Cấu Hình BHXH & Thuế TNCN (Luật VN)</CardTitle>
-                <CardDescription>Thiết lập tỷ lệ trích đóng bảo hiểm và mức giảm trừ gia cảnh.</CardDescription>
+                <CardDescription>Mức giảm trừ và trần BHXH theo quy định được tự chọn đúng kỳ lương. Nhập số khác nếu công ty áp dụng mức riêng.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center space-x-2">

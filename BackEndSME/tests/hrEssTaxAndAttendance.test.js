@@ -12,14 +12,21 @@ import {
 } from "../src/utils/hrEssEngine.js";
 import { computeKpiPayrollRow } from "../src/utils/payrollCalculator.js";
 
-test("Vietnam PIT - computes 7-bracket progressive personal income tax accurately", () => {
+test("Vietnam PIT - kỳ lương 2025 dùng biểu 7 bậc, từ 2026 dùng biểu 5 bậc", () => {
+  const y2025 = { month: 12, year: 2025 };
+  const y2026 = { month: 1, year: 2026 };
   assert.equal(computeVietnamProgressivePit(0), 0);
   // Bracket 1: 5M * 5% = 250k
-  assert.equal(computeVietnamProgressivePit(5_000_000), 250_000);
+  assert.equal(computeVietnamProgressivePit(5_000_000, y2025), 250_000);
   // Bracket 2: 250k + 5M * 10% = 750k
-  assert.equal(computeVietnamProgressivePit(10_000_000), 750_000);
+  assert.equal(computeVietnamProgressivePit(10_000_000, y2025), 750_000);
   // Bracket 3: 750k + 5M * 15% = 1,500,000 for 15M taxable
-  assert.equal(computeVietnamProgressivePit(15_000_000), 1_500_000);
+  assert.equal(computeVietnamProgressivePit(15_000_000, y2025), 1_500_000);
+  // Luật 109/2025/QH15: 10tr*5% + 20tr*10% + 30tr*20% + 40tr*30% + 10tr*35%
+  assert.equal(computeVietnamProgressivePit(10_000_000, y2026), 500_000);
+  assert.equal(computeVietnamProgressivePit(30_000_000, y2026), 2_500_000);
+  assert.equal(computeVietnamProgressivePit(60_000_000, y2026), 8_500_000);
+  assert.equal(computeVietnamProgressivePit(110_000_000, y2026), 24_000_000);
 });
 
 test("Vietnam Social Insurance & PIT - applies insurance cap and dependent deductions", () => {
@@ -27,6 +34,7 @@ test("Vietnam Social Insurance & PIT - applies insurance cap and dependent deduc
     grossIncome: 30_000_000,
     baseSalaryForInsurance: 20_000_000,
     dependents: 1,
+    period: { month: 12, year: 2025 },
     config: {
       BHXH_NLD_PCT: 8,
       BHYT_NLD_PCT: 1.5,
@@ -46,6 +54,20 @@ test("Vietnam Social Insurance & PIT - applies insurance cap and dependent deduc
   assert.equal(res.thu_nhap_tinh_thue, 12_500_000);
   // Tax on 12.5M = 250k + 500k + 2.5M * 15% (375k) = 1,125,000
   assert.equal(res.thue_tncn, 1_125_000);
+});
+
+test("Mức chuẩn cũ còn lưu trong cấu hình được đổi theo kỳ lương, mức riêng của công ty thì giữ nguyên", () => {
+  const legacy = { MUC_TRAN_BHXH: 46_800_000, GIAM_TRU_BAN_THAN: 11_000_000, GIAM_TRU_PHU_THUOC: 4_400_000 };
+  const run = (month, year, config = legacy) =>
+    computeVietnamTaxAndInsurance({ grossIncome: 80_000_000, baseSalaryForInsurance: 60_000_000, dependents: 1, config, period: { month, year } });
+
+  assert.equal(run(12, 2025).tong_giam_tru, 15_400_000);
+  assert.equal(run(1, 2026).tong_giam_tru, 21_700_000);
+  assert.equal(run(6, 2026).muc_dong_bh, 46_800_000);
+  assert.equal(run(7, 2026).muc_dong_bh, 50_600_000);
+  // Cấu hình đã lên mức mới thì tính lại lương 2025 vẫn ra mức cũ.
+  assert.equal(run(12, 2025, { GIAM_TRU_BAN_THAN: 15_500_000, GIAM_TRU_PHU_THUOC: 6_200_000 }).tong_giam_tru, 15_400_000);
+  assert.equal(run(1, 2026, { ...legacy, GIAM_TRU_BAN_THAN: 20_000_000 }).tong_giam_tru, 26_200_000);
 });
 
 test("HR ESS - leave days calculation and overtime pay with multiplier", () => {
@@ -80,7 +102,8 @@ test("PayrollCalculator - integrates OT pay, excused late days, BHXH and PIT whe
   assert.equal(row.khau_tru_di_tre, 50_000);
   assert.equal(row.tong_thu_nhap_gross, 20_700_000);
   assert.equal(row.tong_bh_nld, 2_100_000);
-  assert.ok(row.thue_tncn > 0);
+  // 20,7tr - BH 2,1tr thấp hơn mức giảm trừ 2026 (15,5tr + 6,2tr) nên không phải nộp thuế
+  assert.equal(row.thue_tncn, 0);
   assert.equal(row.luong_thuc_nhan, row.tong_thu_nhap_gross - row.tong_bh_nld - row.thue_tncn);
 });
 

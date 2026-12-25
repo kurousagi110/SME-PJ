@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { clientIpHeader } from "@/lib/client-ip";
+import { HttpError } from "@/lib/http-error";
 import { refreshTokenAction } from "@/app/actions/auth";
 
 // SECURITY: Dedupe refresh theo từng phiên đăng nhập (hash của refresh_token),
@@ -69,14 +70,14 @@ async function request(path: string, options: RequestInit = {}, retry = false) {
 
     const refreshToken = cookieStore.get("refresh_token")?.value;
     if (!refreshToken) {
-      throw new Error("Hết phiên đăng nhập, vui lòng đăng nhập lại.");
+      throw new HttpError("Hết phiên đăng nhập, vui lòng đăng nhập lại.", 401);
     }
 
     // SECURITY: do NOT pass userId — backend now derives it from the JWT.
     // Dedupe theo từng refreshToken để không bao giờ chia sẻ token chéo giữa các user.
     const newAccessToken = await ensureFreshToken(refreshToken);
     if (!newAccessToken) {
-      throw new Error("Hết phiên đăng nhập, vui lòng đăng nhập lại.");
+      throw new HttpError("Hết phiên đăng nhập, vui lòng đăng nhập lại.", 401);
     }
 
     // Sau khi refresh token thành công → gọi lại request ban đầu với Authorization header mới
@@ -96,7 +97,7 @@ async function request(path: string, options: RequestInit = {}, retry = false) {
   // Nếu API lỗi khác
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || "API error");
+    throw new HttpError(err.message || "API error", res.status);
   }
 
   return res.json();

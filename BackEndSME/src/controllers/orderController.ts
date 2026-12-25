@@ -6,6 +6,7 @@ import { EInvoiceService } from "../services/einvoiceService.js";
 import asyncHandler from "../middleware/asyncHandler.js";
 import { sendSuccess, buildPagination } from "../utils/response.js";
 import DonHangService from "../services/donHangService.js";
+import PosCheckoutService from "../services/posCheckoutService.js";
 import { notifyAdmin, notifyApprover, notifyDepartment, notifyUser } from "../utils/socketManager.js";
 import { logAction } from "../utils/auditLogger.js";
 import { performedByOf } from "../utils/auditIdentity.js";
@@ -25,6 +26,18 @@ import {
   recommendCrossSellProducts,
   evaluateCartMarginGuard,
 } from "../utils/salesRecommendationEngine.js";
+
+/** Kết quả trả về khi POS gửi lại một đơn đã ghi nhận. */
+function posReplayResult(order, cashGiven) {
+  const paid = Number(cashGiven) || order.tong_tien || 0;
+  return {
+    order,
+    ma_dh: order.ma_dh,
+    duplicate: true,
+    tien_khach_dua: paid,
+    tien_thoi: Math.max(0, paid - (order.tong_tien || 0)),
+  };
+}
 
 export class OrderController {
   /* ─── CREATE POS ORDER (Bán lẻ tại quầy) ─── */
@@ -47,6 +60,14 @@ export class OrderController {
 
     if (!san_pham || !san_pham.length) {
       throw ApiError.badRequest("Giỏ hàng POS cần ít nhất 1 sản phẩm", "EMPTY_CART");
+    }
+
+    // Kiểm tra trước mã giảm giá và điểm: đơn gửi lại không được tính lượt hay trừ điểm lần hai.
+    const offline = PosCheckoutService.parseOfflineInfo(body);
+    const payloadHash = PosCheckoutService.hashPayload({ items: san_pham, discount: giam_gia, paymentMethod: phuong_thuc_tt });
+    const recorded = await PosCheckoutService.findRecorded({ clientOrderId: offline.clientOrderId, payloadHash, userId });
+    if (recorded) {
+      return sendSuccess(res, posReplayResult(recorded, tien_khach_dua), "Đơn này đã được ghi nhận trước đó");
     }
 
     const subtotalEstimate = san_pham.reduce(
@@ -93,53 +114,22 @@ export class OrderController {
     const computedServerDiscount = couponDiscount + loyaltyDiscountPreview;
     const totalDiscount = Math.min(subtotalEstimate, Math.max(clientDiscount, computedServerDiscount));
 
-    // 1. Create order with confirmed status
-    const createResult = await DonHangService.create({
-      loai_don: "sale",
-      khach_hang_ten,
-      san_pham,
-      giam_gia: totalDiscount,
-      thue_rate: Number(thue_rate) || 0,
-      phi_vc: Number(phi_vc) || 0,
-      ghi_chu,
-      trang_thai: "confirmed",
-    }, userId);
-
-    const orderId = createResult.insertedId || createResult.id;
-    const ma_dh = createResult.ma_dh;
-
-    // 2. Transition to completed (this automatically checks stock and deducts inventory!)
-    const statusResult = await DonHangService.updateStatus(orderId, "completed", {
-      mongoClient: req.app?.locals?.mongoClient,
-      nguoi_thao_tac_id: userId,
-    });
-    if (statusResult?.error) {
-      throw ApiError.badRequest(statusResult.error.message || "Không thể xuất kho sản phẩm");
-    }
-
-    // 3. Fetch full completed order to get final totals
-    const orderDoc = await DonHangService.getById(orderId);
-
-    // 4. Automatically create receipt in so_quy (Closed-Loop)
-    const receiptRes = await SoQuyDAO.taoPhieu({
-      loai_phieu: "thu",
-      hang_muc: "thu_tien_ban_hang",
-      so_tien: orderDoc.tong_tien || 0,
-      phuong_thuc: phuong_thuc_tt === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat",
-      doi_tuong: {
-        loai: "khach_hang",
-        ten: khach_hang_ten,
-        so_dien_thoai,
-        dia_chi: "",
-      },
-      ma_chung_tu: ma_dh,
-      ghi_chu: `Thu tiền đơn POS ${ma_dh}`,
+    const { orderId, ma_dh } = await PosCheckoutService.checkout({
+      client: req.app?.locals?.mongoClient,
       user: req.user,
+      userId,
+      customerName: khach_hang_ten,
+      phone: so_dien_thoai,
+      items: san_pham,
+      discount: totalDiscount,
+      taxRate: Number(thue_rate) || 0,
+      shippingFee: Number(phi_vc) || 0,
+      paymentMethod: phuong_thuc_tt === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat",
+      note: ghi_chu,
+      offline,
+      payloadHash,
     });
-    if (receiptRes?.error) {
-      logger.error("Auto create POS receipt in so_quy failed", { error: receiptRes.error.message });
-      throw ApiError.badRequest(`Không thể ghi nhận phiếu thu sổ quỹ cho đơn POS: ${receiptRes.error.message}`);
-    }
+    const orderDoc = await DonHangService.getById(orderId);
 
     // 4.1 Auto-link or create customer in Mini CRM if phone provided
     if (so_dien_thoai && so_dien_thoai.trim()) {
@@ -193,20 +183,14 @@ export class OrderController {
       if (earnRes?.balance !== undefined) loyaltyBalance = earnRes.balance;
     }
 
-    await PosShiftDAO.recordTransaction({
-      cashierId: userId,
-      orderCode: ma_dh,
-      amount: orderDoc.tong_tien || 0,
-      paymentMethod: phuong_thuc_tt === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat",
-      kind: "sale",
-    });
-
     const payload = { type: "SALE_COMPLETED", id: orderId, loai: "sale", created_by: performedBy };
     notifyAdmin(payload);
     notifyApprover(payload);
     // Không chờ: khách không phải đứng đợi nhà cung cấp hóa đơn trả lời.
     void EInvoiceService.autoIssueForPos(String(orderId), performedBy?.tai_khoan || "system");
-    logAction("CREATE_POS", "sale", orderId.toString(), `Bán lẻ POS: ${ma_dh}`, performedBy, req.ip);
+    logAction("CREATE_POS", "sale", orderId.toString(), offline.soldAt
+      ? `Bán lẻ POS lúc mất mạng: ${ma_dh}, bán lúc ${offline.soldAt.toISOString()}`
+      : `Bán lẻ POS: ${ma_dh}`, performedBy, req.ip);
 
     return sendSuccess(res, {
       order: orderDoc,

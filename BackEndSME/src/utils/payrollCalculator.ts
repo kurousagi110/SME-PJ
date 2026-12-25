@@ -2,7 +2,7 @@
 /**
  * Pure KPI Payroll Calculation Helpers (zero external dependencies)
  * Tính toán cấu phần lương KPI: Lương cơ bản theo giờ + Tăng ca OT + Hoa hồng KD + Lương khoán SX
- * - Khấu trừ đi muộn (trừ ngày đã có đơn duyệt) - BHXH/BHYT/BHTN & Thuế TNCN lũy tiến 7 bậc VN.
+ * - Khấu trừ đi muộn (trừ ngày đã có đơn duyệt) - BHXH/BHYT/BHTN & Thuế TNCN lũy tiến theo quy định của kỳ lương.
  */
 
 import { computeVietnamTaxAndInsurance, computeOvertimePay } from "./hrEssEngine.js";
@@ -20,9 +20,7 @@ export const DEFAULT_PAYROLL_KPI_CONFIG = {
   BHYT_NLD_PCT: 1.5,
   BHTN_NLD_PCT: 1,
   BH_DN_PCT: 21.5,
-  MUC_TRAN_BHXH: 46_800_000,
-  GIAM_TRU_BAN_THAN: 11_000_000,
-  GIAM_TRU_PHU_THUOC: 4_400_000,
+  // Trần BHXH và mức giảm trừ không đặt ở đây: payrollTaxPolicy chọn mức đúng kỳ lương.
 };
 
 /**
@@ -110,6 +108,7 @@ export function computeKpiPayrollRow({
         baseSalaryForInsurance: luong_co_ban,
         dependents,
         config: cfg,
+        period: thang && nam ? { month: Number(thang), year: Number(nam) } : undefined,
       })
     : {
         muc_dong_bh: 0,

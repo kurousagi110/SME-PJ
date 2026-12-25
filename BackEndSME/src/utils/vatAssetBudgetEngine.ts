@@ -6,6 +6,8 @@
  * 3. Dự toán Ngân sách theo phòng ban (Budget vs Actual Variance).
  */
 
+import { defaultVatRateAt, toPercent } from "./vatPolicy.js";
+
 /* ══════════════════ 1. THUẾ GTGT (VAT DECLARATION) ══════════════════ */
 
 export function computeVatDeclaration({
@@ -13,7 +15,7 @@ export function computeVatDeclaration({
   purchaseOrders = [],
   defaultVatRate = 8,
 } = {}) {
-  const fallbackRate = Math.max(0, Number(defaultVatRate) || 0);
+  const fallbackRateOf = (order) => Math.max(0, defaultVatRateAt(defaultVatRate, new Date(order.ngay_dat ?? order.created_at ?? Date.now())));
 
   const outputInvoices = [];
   let totalOutputTaxable = 0;
@@ -22,7 +24,7 @@ export function computeVatDeclaration({
   for (const o of Array.isArray(salesOrders) ? salesOrders : []) {
     const subtotal = Math.max(0, Number(o.tam_tinh ?? o.tong_tien ?? 0) - Number(o.giam_gia || 0));
     const hasExplicitVat = Number(o.thue_tien || 0) > 0 || Number(o.thue_rate || 0) > 0;
-    const vatRate = hasExplicitVat ? Number(o.thue_rate || 0) : fallbackRate;
+    const vatRate = hasExplicitVat ? toPercent(o.thue_rate) : fallbackRateOf(o);
     const vatAmount =
       Number(o.thue_tien || 0) > 0
         ? Math.round(Number(o.thue_tien))
@@ -49,7 +51,7 @@ export function computeVatDeclaration({
   for (const p of Array.isArray(purchaseOrders) ? purchaseOrders : []) {
     const subtotal = Math.max(0, Number(p.tam_tinh ?? p.tong_tien ?? 0) - Number(p.giam_gia || 0));
     const hasExplicitVat = Number(p.thue_tien || 0) > 0 || Number(p.thue_rate || 0) > 0;
-    const vatRate = hasExplicitVat ? Number(p.thue_rate || 0) : fallbackRate;
+    const vatRate = hasExplicitVat ? toPercent(p.thue_rate) : fallbackRateOf(p);
     const vatAmount =
       Number(p.thue_tien || 0) > 0
         ? Math.round(Number(p.thue_tien))

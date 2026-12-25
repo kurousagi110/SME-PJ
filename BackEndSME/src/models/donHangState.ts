@@ -40,6 +40,11 @@ export async function injectIndexes(db) {
 
   // don_hang indexes
   await don_hang.createIndex({ ma_dh: 1 }, { unique: true });
+  // Chống ghi trùng khi POS gửi lại cùng một đơn sau sự cố mạng.
+  await don_hang.createIndex(
+    { client_order_id: 1 },
+    { unique: true, partialFilterExpression: { client_order_id: { $type: "string" } } }
+  );
   await don_hang.createIndex({ loai_don: 1 });
   await don_hang.createIndex({ trang_thai: 1 });
   await don_hang.createIndex({ created_at: -1 });

@@ -47,15 +47,19 @@ import { useMyProfile } from "@/hooks/use-account";
 import { useProductList } from "@/hooks/use-product";
 import { fetchDoiTacAction, type DoiTacItem } from "@/app/actions/partner";
 import {
-  checkoutPosAction,
   fetchSmartCartInsightsAction,
+  type PosCheckoutPayload,
   type PosOrderItemPayload,
+  type PosProductItem,
   type SmartCrossSellItem,
   type CartMarginGuardResult,
 } from "@/app/actions/pos";
 import { printPosThermalReceipt, type PosReceiptData } from "@/lib/barcode";
 import { VietQRDialog } from "@/components/payment/vietqr-dialog";
 import { PosShiftBar } from "@/components/pos/pos-shift-bar";
+import { ConfirmTransferDialog, OfflineOrders } from "@/components/pos/offline-orders";
+import { usePosOffline } from "@/hooks/use-pos-offline";
+import { toTransferCode } from "@/lib/pos-offline/checkout-client";
 import {
   validatePromotionAction,
   lookupCustomerLoyaltyAction,
@@ -82,7 +86,11 @@ interface HeldCartTab {
   paymentMethod: "tien_mat" | "chuyen_khoan";
   cashGiven: number;
   notes: string;
+  /** Giữ nguyên qua các lần bấm thanh toán của cùng một giỏ, để server không ghi trùng. */
+  clientOrderId?: string;
 }
+
+const EMPTY_PRODUCTS: PosProductItem[] = [];
 
 const POS_STORAGE_KEY = "sme_pos_multi_carts_v1";
 
@@ -98,9 +106,16 @@ const createDefaultTab = (index = 1): HeldCartTab => ({
   notes: "",
 });
 
+/** Đơn đã chốt nội dung lúc bấm thanh toán: giá, giảm giá và giờ bán không đổi khi đồng bộ sau. */
+interface CheckoutDraft {
+  id: string;
+  soldAt: string;
+  payload: PosCheckoutPayload;
+  receipt: Omit<PosReceiptData, "orderCode">;
+}
+
 export default function PosCashierPage() {
-  const { data: profile } = useMyProfile();
-  const cashierName = profile?.ho_ten || profile?.tai_khoan || "Thu ngân";
+  const { data: profile, refetch: refetchProfile } = useMyProfile();
 
   // Data
   const { data: productRes, refetch: refetchProducts } = useProductList({
@@ -108,9 +123,39 @@ export default function PosCashierPage() {
     limit: 100,
     name: "",
   });
+  const serverProducts = (productRes?.data?.items as PosProductItem[] | undefined) ?? EMPTY_PRODUCTS;
+
+  const [shiftRefreshKey, setShiftRefreshKey] = useState<number>(0);
+  const signedInCashier = profile?._id
+    ? { id: String(profile._id), name: profile.ho_ten || profile.tai_khoan || "Thu ngân" }
+    : null;
+  const offline = usePosOffline({
+    cashier: signedInCashier,
+    products: serverProducts,
+    onSynced: (count) => {
+      toast.success(`Đã gửi ${count} đơn bán lúc mất mạng lên hệ thống`);
+      setShiftRefreshKey((key) => key + 1);
+      void refetchProducts();
+    },
+    onReconnect: () => {
+      void refetchProfile();
+      void refetchProducts();
+    },
+  });
+  const cashier = signedInCashier ?? offline.snapshot?.cashier ?? null;
+  const cashierName = cashier?.name ?? "Thu ngân";
+
+  // Mất mạng thì dùng danh mục đã lưu; tồn hiển thị trừ sẵn hàng của các đơn chưa gửi.
   const products = useMemo(() => {
-    return (productRes?.data?.items || []) as any[];
-  }, [productRes]);
+    const source = serverProducts.length > 0 ? serverProducts : offline.snapshot?.products ?? EMPTY_PRODUCTS;
+    const queuedQuantity = new Map<string, number>();
+    for (const order of offline.orders) {
+      for (const line of order.payload.san_pham) {
+        queuedQuantity.set(line.san_pham_id, (queuedQuantity.get(line.san_pham_id) ?? 0) + line.so_luong);
+      }
+    }
+    return source.map((p) => ({ ...p, so_luong: Math.max(0, Number(p.so_luong ?? 0) - (queuedQuantity.get(p._id) ?? 0)) }));
+  }, [serverProducts, offline.snapshot, offline.orders]);
 
   const [customers, setCustomers] = useState<DoiTacItem[]>([]);
 
@@ -249,7 +294,6 @@ export default function PosCashierPage() {
   const barcodeInputRef = useRef<HTMLInputElement>(null);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [shiftRefreshKey, setShiftRefreshKey] = useState<number>(0);
   const [couponInput, setCouponInput] = useState<string>("");
   const [appliedCoupon, setAppliedCoupon] = useState<string>("");
   const [customerLoyalty, setCustomerLoyalty] = useState<CustomerLoyaltyLookup | null>(null);
@@ -291,6 +335,8 @@ export default function PosCashierPage() {
 
   // Success Dialog
   const [completedOrder, setCompletedOrder] = useState<PosReceiptData | null>(null);
+  const [isSavedOffline, setIsSavedOffline] = useState<boolean>(false);
+  const [pendingTransfer, setPendingTransfer] = useState<CheckoutDraft | null>(null);
   const [showSuccessDialog, setShowSuccessDialog] = useState<boolean>(false);
   const [showQRDialog, setShowQRDialog] = useState<boolean>(false);
 
@@ -321,7 +367,8 @@ export default function PosCashierPage() {
   const categories = useMemo(() => {
     const set = new Set<string>();
     for (const p of products) {
-      if (p.danh_muc || p.loai) set.add(p.danh_muc || p.loai);
+      const category = p.danh_muc || p.loai;
+      if (category) set.add(category);
     }
     return Array.from(set);
   }, [products]);
@@ -341,7 +388,7 @@ export default function PosCashierPage() {
   }, [products, searchTerm, selectedCategory]);
 
   // Cart Operations
-  const addToCart = (product: any) => {
+  const addToCart = (product: PosProductItem) => {
     const id = product._id;
     const stock = Number(product.so_luong ?? 0);
 
@@ -412,6 +459,7 @@ export default function PosCashierPage() {
       discount: 0,
       cashGiven: 0,
       notes: "",
+      clientOrderId: undefined,
     }));
   };
 
@@ -465,8 +513,98 @@ export default function PosCashierPage() {
     setCashGiven(grandTotal);
   };
 
+  /** Mã đơn gắn với giỏ hàng ngay khi hiện QR, để nội dung chuyển khoản không đổi giữa chừng. */
+  const ensureClientOrderId = (): string => {
+    const id = activeTab.clientOrderId ?? offline.createOrderId();
+    if (!activeTab.clientOrderId) updateActiveTab((tab) => ({ ...tab, clientOrderId: id }));
+    return id;
+  };
+
+  const openQrDialog = () => {
+    if (cart.length === 0 || offline.isOffline) return;
+    ensureClientOrderId();
+    setShowQRDialog(true);
+  };
+
+  const createDraft = (): CheckoutDraft => {
+    const id = ensureClientOrderId();
+    const paidAmount = cashGiven > 0 ? cashGiven : grandTotal;
+    const items: PosOrderItemPayload[] = cart.map((c) => ({
+      san_pham_id: c.san_pham_id,
+      ma_sp: c.ma_sp,
+      ten_sp: c.ten_sp,
+      don_gia: c.don_gia,
+      so_luong: c.so_luong,
+      thanh_tien: c.don_gia * c.so_luong,
+      don_vi: c.don_vi,
+      loai_hang: "san_pham",
+    }));
+    return {
+      id,
+      soldAt: new Date().toISOString(),
+      payload: {
+        client_order_id: id,
+        khach_hang_ten: selectedCustomerName || "Khách lẻ tại quầy",
+        so_dien_thoai: selectedCustomerPhone,
+        san_pham: items,
+        giam_gia: discount,
+        coupon_code: appliedCoupon || undefined,
+        loyalty_points_redeem: redeemPoints > 0 ? redeemPoints : undefined,
+        phuong_thuc_tt: paymentMethod,
+        tien_khach_dua: paidAmount,
+        ghi_chu: notes || "Bán lẻ tại quầy POS",
+      },
+      receipt: {
+        createdAt: currentTime,
+        cashierName,
+        customerName: selectedCustomerName,
+        customerPhone: selectedCustomerPhone,
+        items: items.map((it) => ({ name: it.ten_sp, code: it.ma_sp, quantity: it.so_luong, price: it.don_gia, total: it.thanh_tien })),
+        subtotal,
+        discount,
+        total: grandTotal,
+        paidAmount,
+        changeAmount: Math.max(0, paidAmount - grandTotal),
+        paymentMethod,
+        notes,
+      },
+    };
+  };
+
+  const completeSale = (draft: CheckoutDraft, orderCode: string, savedOffline: boolean) => {
+    const receipt: PosReceiptData = { ...draft.receipt, orderCode };
+    setAppliedCoupon("");
+    setCouponInput("");
+    setRedeemPoints(0);
+    setCompletedOrder(receipt);
+    setIsSavedOffline(savedOffline);
+    setShowSuccessDialog(true);
+    playSuccessBeep(soundEnabled);
+    printPosThermalReceipt(receipt);
+    clearCart();
+  };
+
+  const saveOffline = async (draft: CheckoutDraft) => {
+    if (!cashier) {
+      toast.error("Chưa biết thu ngân nào đang bán. Cần mở quầy POS khi có mạng ít nhất một lần trên máy này.");
+      return;
+    }
+    try {
+      const { tempCode } = await offline.enqueue({
+        id: draft.id, payload: draft.payload, total: draft.receipt.total, soldAt: draft.soldAt, cashier,
+      });
+      completeSale(draft, tempCode, true);
+    } catch {
+      toast.error("Không lưu được đơn trên máy này. Giỏ hàng vẫn còn, chưa ghi nhận thanh toán.", { duration: 10_000 });
+    }
+  };
+
+  // Chặn bấm F9 hai lần liên tiếp trước khi giao diện kịp khóa nút.
+  const isCheckingOutRef = useRef(false);
+
   // Checkout Action
   const handleCheckout = async () => {
+    if (isCheckingOutRef.current || pendingTransfer) return;
     if (cart.length === 0) {
       toast.warning("Giỏ hàng đang trống! Vui lòng chọn sản phẩm.");
       return;
@@ -477,84 +615,38 @@ export default function PosCashierPage() {
       return;
     }
 
-    setIsSubmitting(true);
-    try {
-      const itemsPayload: PosOrderItemPayload[] = cart.map((c) => ({
-        san_pham_id: c.san_pham_id,
-        ma_sp: c.ma_sp,
-        ten_sp: c.ten_sp,
-        don_gia: c.don_gia,
-        so_luong: c.so_luong,
-        thanh_tien: c.don_gia * c.so_luong,
-        don_vi: c.don_vi,
-        loai_hang: "san_pham",
-      }));
-
-      const finalCashGiven = cashGiven > 0 ? cashGiven : grandTotal;
-
-      const res = await checkoutPosAction({
-        khach_hang_ten: selectedCustomerName || "Khách lẻ tại quầy",
-        so_dien_thoai: selectedCustomerPhone,
-        san_pham: itemsPayload,
-        giam_gia: discount,
-        coupon_code: appliedCoupon || undefined,
-        loyalty_points_redeem: redeemPoints > 0 ? redeemPoints : undefined,
-        phuong_thuc_tt: paymentMethod,
-        tien_khach_dua: finalCashGiven,
-        ghi_chu: notes || "Bán lẻ tại quầy POS",
-      });
-
-      if (!res.success) {
-        toast.error(res.message || "Thanh toán thất bại");
-        return;
-      }
-
-      if (res.data?.loyalty && res.data.loyalty.earned > 0) {
-        toast.info(`Đã cộng +${res.data.loyalty.earned} điểm tích lũy cho khách hàng`);
-      }
+    if (offline.isOffline && (appliedCoupon || redeemPoints > 0)) {
       setAppliedCoupon("");
       setCouponInput("");
       setRedeemPoints(0);
-      setShiftRefreshKey((k) => k + 1);
+      setDiscount(0);
+      toast.error("Mất mạng nên không dùng được mã giảm giá và điểm. Đã bỏ giảm giá, kiểm tra lại số tiền rồi thanh toán.");
+      return;
+    }
 
-      const orderCode = res.data?.ma_dh || "DH-POS";
-
-      const receiptData: PosReceiptData = {
-        orderCode,
-        createdAt: currentTime,
-        cashierName,
-        customerName: selectedCustomerName,
-        customerPhone: selectedCustomerPhone,
-        items: cart.map((it) => ({
-          name: it.ten_sp,
-          code: it.ma_sp,
-          quantity: it.so_luong,
-          price: it.don_gia,
-          total: it.don_gia * it.so_luong,
-        })),
-        subtotal,
-        discount,
-        total: grandTotal,
-        paidAmount: finalCashGiven,
-        changeAmount: Math.max(0, finalCashGiven - grandTotal),
-        paymentMethod,
-        notes,
-      };
-
-      setCompletedOrder(receiptData);
-      setShowSuccessDialog(true);
-      playSuccessBeep(soundEnabled);
-      toast.success("Thanh toán thành công & Đã tự động trừ kho và ghi sổ quỹ!");
-
-      // Print receipt automatically
-      printPosThermalReceipt(receiptData);
-
-      // Reset cart
-      clearCart();
-      refetchProducts();
-    } catch (err: any) {
-      toast.error(err.message || "Lỗi hệ thống khi thanh toán");
+    isCheckingOutRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const draft = createDraft();
+      const outcome = await offline.checkout(draft.payload);
+      if (outcome.kind === "done") {
+        const earned = outcome.data.loyalty?.earned ?? 0;
+        if (earned > 0) toast.info(`Đã cộng +${earned} điểm tích lũy cho khách hàng`);
+        toast.success("Thanh toán thành công & Đã tự động trừ kho và ghi sổ quỹ!");
+        completeSale(draft, outcome.data.ma_dh, false);
+        setShiftRefreshKey((k) => k + 1);
+        void refetchProducts();
+      } else if (outcome.kind === "rejected") {
+        toast.error(outcome.message);
+      } else if (outcome.kind === "unauthenticated") {
+        toast.error("Phiên đăng nhập đã hết. Đăng nhập lại rồi thanh toán, giỏ hàng vẫn được giữ.");
+      } else if (draft.payload.phuong_thuc_tt === "chuyen_khoan") {
+        setPendingTransfer(draft);
+      } else {
+        await saveOffline(draft);
+      }
     } finally {
+      isCheckingOutRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -562,6 +654,8 @@ export default function PosCashierPage() {
   // Physical Keyboard Shortcuts: F2 (Focus Barcode), F8 (VietQR), F9 (Checkout)
   const handleCheckoutRef = useRef(handleCheckout);
   handleCheckoutRef.current = handleCheckout;
+  const openQrDialogRef = useRef(openQrDialog);
+  openQrDialogRef.current = openQrDialog;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -571,7 +665,7 @@ export default function PosCashierPage() {
       } else if (e.key === "F8") {
         e.preventDefault();
         setPaymentMethod("chuyen_khoan");
-        if (cart.length > 0) setShowQRDialog(true);
+        openQrDialogRef.current();
       } else if (e.key === "F9") {
         e.preventDefault();
         handleCheckoutRef.current();
@@ -579,7 +673,7 @@ export default function PosCashierPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cart.length]);
+  }, []);
 
   return (
     <div className="flex flex-col h-[calc(100vh-4.5rem)] -m-6 overflow-hidden bg-muted/20">
@@ -614,9 +708,16 @@ export default function PosCashierPage() {
         </form>
 
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <OfflineOrders
+            isOffline={offline.isOffline}
+            needsLogin={offline.needsLogin}
+            orders={offline.orders}
+            cashierId={cashier?.id ?? ""}
+            onRetry={offline.retry}
+          />
           <div className="hidden md:flex items-center gap-1 font-medium">
             <IconUser className="h-3.5 w-3.5 text-primary" />
-            <span className="text-foreground">{cashierName}</span>
+            <span className="text-foreground">{hydratedCarts ? cashierName : "Thu ngân"}</span>
           </div>
           <Badge variant="outline" className="font-mono text-xs hidden lg:inline-flex">
             {currentTime}
@@ -648,7 +749,11 @@ export default function PosCashierPage() {
 
       {/* POS Cashier Shift Management Bar (Mở ca / Kết ca / Kiểm quỹ) */}
       <div className="px-4 py-1.5 bg-background border-b shrink-0">
-        <PosShiftBar refreshTrigger={shiftRefreshKey} />
+        <PosShiftBar
+          refreshTrigger={shiftRefreshKey}
+          isOffline={offline.isOffline}
+          pendingOrderCount={offline.orders.filter((order) => order.status === "pending").length}
+        />
       </div>
 
       {/* POS Main Screen: 2 Columns */}
@@ -942,10 +1047,11 @@ export default function PosCashierPage() {
                 <Input
                   placeholder="Mã voucher (VD: SME5)..."
                   value={couponInput}
+                  disabled={offline.isOffline}
                   onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                   className="h-7 text-xs font-mono"
                 />
-                <Button type="button" size="sm" variant="outline" className="h-7 text-xs shrink-0" onClick={handleApplyCoupon}>
+                <Button type="button" size="sm" variant="outline" className="h-7 text-xs shrink-0" disabled={offline.isOffline} onClick={handleApplyCoupon}>
                   Áp mã
                 </Button>
               </div>
@@ -960,6 +1066,7 @@ export default function PosCashierPage() {
                       min={0}
                       max={customerLoyalty.points}
                       value={redeemPoints}
+                      disabled={offline.isOffline}
                       onChange={(e) => {
                         const pts = Math.min(customerLoyalty.points, Math.max(0, Number(e.target.value) || 0));
                         setRedeemPoints(pts);
@@ -1017,10 +1124,10 @@ export default function PosCashierPage() {
                 className="h-8 text-xs gap-1.5"
                 onClick={() => {
                   setPaymentMethod("chuyen_khoan");
-                  if (cart.length > 0) setShowQRDialog(true);
+                  openQrDialog();
                 }}
               >
-                <IconCreditCard className="h-4 w-4" /> Quét VietQR
+                <IconCreditCard className="h-4 w-4" /> {offline.isOffline ? "Chuyển khoản" : "Quét VietQR"}
               </Button>
             </div>
 
@@ -1109,14 +1216,16 @@ export default function PosCashierPage() {
             <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center mb-2">
               <IconCheck className="h-6 w-6" />
             </div>
-            <DialogTitle className="text-xl font-bold">Thanh Toán Hoàn Tất!</DialogTitle>
+            <DialogTitle className="text-xl font-bold">
+              {isSavedOffline ? "Đã Lưu Đơn Trên Máy" : "Thanh Toán Hoàn Tất!"}
+            </DialogTitle>
           </DialogHeader>
 
           {completedOrder && (
             <div className="space-y-3 py-2 text-sm">
               <div className="p-3 rounded-lg bg-muted/40 space-y-1.5 text-xs text-left">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Mã đơn hàng:</span>
+                  <span className="text-muted-foreground">{isSavedOffline ? "Mã tạm:" : "Mã đơn hàng:"}</span>
                   <span className="font-mono font-bold">{completedOrder.orderCode}</span>
                 </div>
                 <div className="flex justify-between">
@@ -1138,7 +1247,9 @@ export default function PosCashierPage() {
               </div>
 
               <div className="text-xs text-muted-foreground">
-                Hóa đơn nhiệt K80 đã được gửi đến lệnh in của máy tính.
+                {isSavedOffline
+                  ? "Đơn sẽ tự gửi lên hệ thống khi có mạng. Đừng xóa dữ liệu trình duyệt trước lúc đó."
+                  : "Hóa đơn nhiệt K80 đã được gửi đến lệnh in của máy tính."}
               </div>
             </div>
           )}
@@ -1164,11 +1275,23 @@ export default function PosCashierPage() {
         </DialogContent>
       </Dialog>
 
+      {pendingTransfer && (
+        <ConfirmTransferDialog
+          amount={pendingTransfer.receipt.total}
+          onCancel={() => setPendingTransfer(null)}
+          onConfirm={() => {
+            const draft = pendingTransfer;
+            setPendingTransfer(null);
+            void saveOffline(draft);
+          }}
+        />
+      )}
+
       {/* VietQR Payment Modal */}
       <VietQRDialog
         open={showQRDialog}
         onOpenChange={setShowQRDialog}
-        orderCode={`POS-${Date.now().toString(36).slice(-5).toUpperCase()}`}
+        orderCode={activeTab.clientOrderId ? toTransferCode(activeTab.clientOrderId) : ""}
         amount={grandTotal}
         onSuccess={() => {
           setCashGiven(grandTotal);

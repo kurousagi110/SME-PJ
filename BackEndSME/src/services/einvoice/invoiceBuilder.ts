@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import ApiError from "../../utils/ApiError.js";
 import { amountInWords } from "../../utils/amountInWords.js";
 import { toLocalDateKey } from "../../utils/date.js";
+import { toPercent } from "../../utils/vatPolicy.js";
 import type { InvoiceDocument, InvoiceLine, InvoiceParty } from "./types.js";
 
 /** -1 = không chịu thuế GTGT. */
@@ -37,12 +38,6 @@ interface BuildOptions {
 }
 
 const num = (value: unknown): number => Number(value) || 0;
-
-/** Đơn hàng lưu thuế suất dạng 0.08 hoặc 8 tùy phiên bản; quy về phần trăm. */
-export function toPercent(rate: unknown): number {
-  const value = num(rate);
-  return Math.round((value > 1 ? value : value * 100) * 100) / 100;
-}
 
 export function stableInvoiceId(orderId: string): string {
   const hex = createHash("sha256").update(`einvoice:${orderId}`).digest("hex");

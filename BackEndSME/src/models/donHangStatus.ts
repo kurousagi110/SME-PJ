@@ -6,7 +6,7 @@
 // Lưu ý: inventory application ĐƯỢC gọi từ đây (donHangStatus) chứ không phải từ service.
 // Đây là design gốc của donHangDAO — đảm bảo transition + inventory cùng atomic.
 
-import { ObjectId } from "mongodb";
+import { ObjectId, type ClientSession } from "mongodb";
 import logger from "../utils/logger.js";
 import { state } from "./donHangState.js";
 import { STATUS, ORDER_TYPE, toObjectId } from "./donHangConstants.js";
@@ -15,7 +15,9 @@ import { invalidateReportCaches } from "../utils/cache.js";
 import { applyInventoryOnCompleted, revertInventoryOnCancelled } from "./donHangInventory.js";
 
 /* ══════════════ Status transition + inventory ══════════════ */
-export async function capNhatTrangThaiVaTonKho(id, trang_thai_moi, { session, nguoi_thao_tac_id } = {}) {
+export async function capNhatTrangThaiVaTonKho(id, trang_thai_moi, { session, nguoi_thao_tac_id, thoi_diem = null }: {
+  session?: ClientSession; nguoi_thao_tac_id?: unknown; thoi_diem?: Date | null;
+} = {}) {
   if (!Object.values(STATUS).includes(trang_thai_moi)) {
     return { error: new Error("Trạng thái không hợp lệ") };
   }
@@ -60,7 +62,7 @@ export async function capNhatTrangThaiVaTonKho(id, trang_thai_moi, { session, ng
     hanh_dong: "status",
     from: doc.trang_thai,
     to: trang_thai_moi,
-    at: now,
+    at: thoi_diem || now,
     by: toObjectId(nguoi_thao_tac_id) || doc.nguoi_lap_id,
   };
 

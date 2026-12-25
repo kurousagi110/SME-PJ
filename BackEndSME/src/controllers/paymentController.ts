@@ -18,7 +18,7 @@ export default class PaymentController {
    * GET /api/v1/payments/vietqr?orderCode=DH-xxx&amount=100000
    */
   static generateQR = asyncHandler(async (req, res) => {
-    const { orderCode, amount, bankBin, accountNumber, accountName } = req.query;
+    const { orderCode, amount } = req.query;
 
     if (!orderCode) {
       throw ApiError.badRequest("Thiếu mã đơn hàng (orderCode)");
@@ -37,10 +37,13 @@ export default class PaymentController {
     const qrData = PaymentService.generateVietQR({
       orderCode,
       amount: targetAmount,
-      bankBin,
-      accountNumber,
-      accountName,
     });
+    if (!qrData) {
+      throw ApiError.conflict(
+        "Chưa khai tài khoản nhận tiền. Vào Cấu hình hệ thống, mục Doanh nghiệp & VietQR để nhập số tài khoản của cửa hàng.",
+        "VIETQR_NOT_CONFIGURED"
+      );
+    }
 
     return sendSuccess(res, qrData, "Tạo mã VietQR thành công");
   });

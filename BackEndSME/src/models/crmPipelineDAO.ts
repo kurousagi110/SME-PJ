@@ -6,6 +6,8 @@
 import { ObjectId } from "mongodb";
 import logger from "../utils/logger.js";
 import { escapeSafeRegexPattern } from "../utils/securityHelpers.js";
+import { getRuntimeSettings } from "../utils/runtimeSettingsStore.js";
+import { defaultVatRateAt } from "../utils/vatPolicy.js";
 import QuotationDAO from "./quotationDAO.js";
 import {
   VALID_CRM_STAGE_CODES,
@@ -217,7 +219,7 @@ export default class CrmPipelineDAO {
         },
         ngay_het_han: validUntil,
         items: quoteItems,
-        thue_vat: 8,
+        thue_vat: defaultVatRateAt(getRuntimeSettings().company?.thue_vat_mac_dinh, new Date()),
         ghi_chu: `Chuyển đổi từ Cơ hội CRM ${opp.ma_co_hoi}: ${opp.title}`,
         user: user || {},
       });

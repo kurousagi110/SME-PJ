@@ -138,7 +138,6 @@ export async function addAssetMaintenanceAction(
 export async function runMonthlyDepreciationAction(payload: {
   month: number;
   year: number;
-  post_to_cashbook?: boolean;
 }): Promise<{ success: boolean; message?: string; error?: string }> {
   try {
     const res = await http.post<{ message?: string }>("/accounting/assets/depreciate", payload);

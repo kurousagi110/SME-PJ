@@ -6,7 +6,6 @@
 import { ObjectId } from "mongodb";
 import logger from "../utils/logger.js";
 import SystemSettingsDAO from "./systemSettingsDAO.js";
-import SoQuyDAO from "./soQuyDAO.js";
 import {
   computeVatDeclaration,
   computeMonthlyDepreciation,
@@ -190,8 +189,9 @@ export default class FixedAssetDAO {
 
   /**
    * Chạy trích khấu hao kỳ (tháng/năm) — chống chạy trùng (idempotent theo period_key).
+   * Khấu hao không có tiền ra nên không lập phiếu chi; bút toán do Sổ cái tự ghi từ depreciation_logs.
    */
-  static async runMonthlyDepreciation({ month, year, postToCashbook = false, user = null }) {
+  static async runMonthlyDepreciation({ month, year, user = null }) {
     try {
       const m = Math.min(12, Math.max(1, Number(month) || new Date().getMonth() + 1));
       const y = Number(year) || new Date().getFullYear();
@@ -222,24 +222,6 @@ export default class FixedAssetDAO {
         );
       }
 
-      let maPhieuOpex = null;
-      if (postToCashbook) {
-        try {
-          const sq = await SoQuyDAO.taoPhieu({
-            loai_phieu: "chi",
-            hang_muc: "chi_phi_van_hanh",
-            so_tien: batch.total_depreciation,
-            phuong_thuc: "chuyen_khoan",
-            ma_chung_tu: `KH-${periodKey}`,
-            ghi_chu: `Hạch toán khấu hao TSCĐ kỳ ${periodKey} (${batch.asset_count} tài sản)`,
-            user,
-          });
-          maPhieuOpex = sq?.doc?.ma_phieu || null;
-        } catch {
-          // non-fatal
-        }
-      }
-
       const logDoc = {
         period_key: periodKey,
         month: m,
@@ -247,7 +229,6 @@ export default class FixedAssetDAO {
         asset_count: batch.asset_count,
         total_depreciation: batch.total_depreciation,
         entries: batch.entries,
-        ma_phieu_opex: maPhieuOpex,
         run_by: user ? { user_id: String(user._id || ""), ho_ten: user.ho_ten || user.tai_khoan } : null,
         created_at: now,
       };

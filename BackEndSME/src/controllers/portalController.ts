@@ -2,6 +2,7 @@ import asyncHandler from "../middleware/asyncHandler.js";
 import { sendSuccess, sendError } from "../utils/response.js";
 import { escapeSafeRegexPattern } from "../utils/securityHelpers.js";
 import SystemSettingsDAO from "../models/systemSettingsDAO.js";
+import { buildVietQr } from "../utils/vietQr.js";
 import { determineLoyaltyTier } from "../utils/promotionEngine.js";
 
 let donHangCol = null;
@@ -35,13 +36,7 @@ function verifyPhoneLast4(storedPhone, inputPhone) {
 }
 
 function buildVietQrUrl(amount, info) {
-  const cfg = SystemSettingsDAO.getCachedSync()?.vietqr || {};
-  const bankId = cfg.bank_bin || process.env.VIETQR_BANK_ID || "MB";
-  const accountNo = cfg.account_number || process.env.VIETQR_ACCOUNT_NO || "0901234567";
-  const accountName = encodeURIComponent(cfg.account_name || process.env.VIETQR_ACCOUNT_NAME || "CONG TY SME ERP");
-  const template = cfg.template || "compact2";
-  const cleanInfo = encodeURIComponent(String(info || "Thanh toan").slice(0, 50));
-  return `https://img.vietqr.io/image/${bankId}-${accountNo}-${template}.png?amount=${Math.max(0, Math.round(Number(amount) || 0))}&addInfo=${cleanInfo}&accountName=${accountName}`;
+  return buildVietQr(SystemSettingsDAO.getCachedSync()?.vietqr, amount, info)?.qrUrl ?? null;
 }
 
 export default class PortalController {

@@ -8,7 +8,9 @@ import { getDB } from "../config/database.js";
 import EInvoiceDAO, { type EInvoiceRecord } from "../models/eInvoiceDAO.js";
 import ApiError from "../utils/ApiError.js";
 import logger from "../utils/logger.js";
+import { statusDate } from "../utils/ledgerRules.js";
 import { getRuntimeSettings } from "../utils/runtimeSettingsStore.js";
+import { defaultVatRateAt, isReducedVatExpired } from "../utils/vatPolicy.js";
 import type { IssueInvoiceInput, ResolveInvoiceInput } from "../validators/einvoice.schema.js";
 import { buildInvoice, type InvoiceOrder } from "./einvoice/invoiceBuilder.js";
 import { EINVOICE_PRESETS, findPreset } from "./einvoice/presets.js";
@@ -59,9 +61,9 @@ function sellerFromSettings(): InvoiceParty {
 }
 
 /** Cảnh báo không chặn, để kế toán tự quyết định. */
-function collectWarnings(invoice: InvoiceDocument): string[] {
+function collectWarnings(invoice: InvoiceDocument, soldAt: Date): string[] {
   const warnings: string[] = [];
-  if (invoice.taxRate === 8 && invoice.date > "2026-12-31") {
+  if (isReducedVatExpired(invoice.taxRate, soldAt)) {
     warnings.push("Mức thuế 8% theo Nghị quyết 204/2025/QH15 chỉ áp dụng đến 31/12/2026. Kiểm tra lại thuế suất.");
   }
   if (invoice.seller.taxCode === "0109876543") {
@@ -177,10 +179,12 @@ export class EInvoiceService {
 
   static async issueForOrder(orderId: string, input: IssueInvoiceInput, actor: string): Promise<IssueResult> {
     const [order, config] = await Promise.all([EInvoiceService.loadOrder(orderId), EInvoiceService.getConfig()]);
+    // Thuế suất theo ngày giao hàng, không theo ngày bấm xuất hóa đơn.
+    const soldAt = statusDate(order, ["shipping", "completed"]);
     const invoice = buildInvoice(order, {
       series: config.series,
       templateCode: config.templateCode,
-      taxRate: input.taxRate ?? config.defaultTaxRate,
+      taxRate: input.taxRate ?? defaultVatRateAt(config.defaultTaxRate, soldAt),
       paymentMethod: "TM/CK",
       issueDate: new Date(),
       seller: sellerFromSettings(),
@@ -200,7 +204,7 @@ export class EInvoiceService {
       throw ApiError.conflict("Đơn này đã có hóa đơn, đang gửi hoặc đang chờ đối chiếu kết quả", "EINVOICE_ALREADY_CLAIMED");
     }
 
-    const base = { series: config.series, invoice, warnings: collectWarnings(invoice) };
+    const base = { series: config.series, invoice, warnings: collectWarnings(invoice, soldAt) };
     if (isMock) {
       await EInvoiceDAO.finish(orderId, "mock", {});
       return { ...base, status: "mock", isMock: true, invoiceNumber: null, lookupCode: null, taxAuthorityCode: null };

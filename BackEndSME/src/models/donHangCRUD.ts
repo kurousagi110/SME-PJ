@@ -34,6 +34,10 @@ export async function taoDonHang({
   thanh_toan = null,
   trang_thai = STATUS.DRAFT,
   ghi_chu = "",
+  thoi_diem_ban = null,
+  client_order_id = null,
+  client_payload_hash = null,
+  session = undefined,
 }) {
   const v = validateCreateByType({
     loai_don,
@@ -50,6 +54,8 @@ export async function taoDonHang({
 
   const totals = calcTotals(items, giam_gia, thue_rate, phi_vc);
   const now = new Date();
+  // Đơn POS bán lúc mất mạng được ghi theo giờ bán thật, không phải giờ đồng bộ.
+  const orderedAt = thoi_diem_ban || now;
 
   const transitions = getAllowedTransitions(loai_don);
   const allowedStart = Object.keys(transitions);
@@ -72,7 +78,7 @@ export async function taoDonHang({
 
     nguoi_lap_id: new ObjectId(String(nguoi_lap_id)),
 
-    ngay_dat: now,
+    ngay_dat: orderedAt,
     san_pham: items,
 
     tam_tinh: totals.subtotal,
@@ -98,23 +104,26 @@ export async function taoDonHang({
       {
         hanh_dong: "create",
         trang_thai: finalStatus,
-        at: now,
+        at: orderedAt,
         by: new ObjectId(String(nguoi_lap_id)),
       },
     ],
 
-    created_at: now,
+    created_at: orderedAt,
     updated_at: now,
+    ...(client_order_id ? { client_order_id, client_payload_hash } : {}),
   };
 
   if (loai_don === ORDER_TYPE.SALE) delete doc.nha_cung_cap_ten;
   if (loai_don === ORDER_TYPE.PURCHASE_RECEIPT) delete doc.khach_hang_ten;
 
   try {
-    const res = await state.don_hang.insertOne(doc);
+    const res = await state.don_hang.insertOne(doc, { session });
     invalidateReportCaches();
     return { insertedId: res.insertedId, ma_dh: doc.ma_dh };
   } catch (e) {
+    // Trong transaction phải ném nguyên lỗi để driver biết khi nào cần chạy lại.
+    if (session) throw e;
     if (e?.code === 11000) return { error: new Error("Mã chứng từ đã tồn tại") };
     logger.error("taoDonHang error", { error: e.message });
     return { error: e };
